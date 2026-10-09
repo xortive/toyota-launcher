@@ -1,0 +1,39 @@
+<resources>
+    <style name="CrownTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">@font/noto_sans_jp_light</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:colorAccent">#ffe34f</item>
+        <item name="android:windowBackground">#142a2d</item>
+        <item name="android:buttonStyle">@style/CrownWidgetButton</item>
+        <item name="android:alertDialogTheme">@style/CrownDialog</item>
+    </style>
+    <style name="CrownWidgetButton" parent="android:style/Widget.Material.Button">
+        <item name="android:background">@drawable/crown_button_background</item>
+        <item name="android:backgroundTint">@null</item>
+        <item name="android:textColor">#f3e5be</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:fontFamily">@font/noto_sans_jp_light</item>
+        <item name="android:textSize">37.8sp</item>
+        <item name="android:minHeight">72dp</item>
+        <item name="android:minWidth">120dp</item>
+        <item name="android:paddingLeft">22dp</item>
+        <item name="android:paddingRight">30dp</item>
+        <item name="android:paddingTop">8dp</item>
+        <item name="android:paddingBottom">16dp</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="android:elevation">0dp</item>
+    </style>
+    <style name="CrownDialog" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:fontFamily">@font/noto_sans_jp_light</item>
+        <item name="android:colorAccent">#ffe34f</item>
+        <item name="android:windowBackground">#142a2d</item>
+        <item name="android:colorBackground">#142a2d</item>
+        <item name="android:textColorPrimary">#f3e5be</item>
+        <item name="android:textColorSecondary">#f3e5be</item>
+        <item name="android:buttonBarButtonStyle">@style/CrownWidgetButton</item>
+        <item name="android:buttonStyle">@style/CrownWidgetButton</item>
+    </style>
+</resources>
+

@@ -1,0 +1,20 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+
+# Local pixel dumps and generated firmware font research.
+/research/*.rgba
+/research/firmware-fonts/*
+!/research/firmware-fonts/README.md
+!/research/firmware-fonts/manifest.json
+
+# Android local tooling and build products.
+/android/.gradle/
+/android/.kotlin/
+/android/**/build/
+/android/local.properties
+/android/shared-res/
+/android/*.apk
+
+# Optional source videos from the preview recorder.
+/docs/media/*.mp4

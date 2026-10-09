@@ -1,0 +1,12 @@
+{
+  "source": "https://github.com/google/fonts/tree/main/ofl/notosansmono",
+  "sha256": "2cb2adb378a8f574213e23df697050b83c54c27df465a2015552740b2769a081",
+  "instance": {
+    "wght": 300,
+    "wdth": 100
+  },
+  "staticFile": "NotoSansMono-Light.ttf",
+  "license": "NotoSansMono-OFL.txt",
+  "productionFile": "CrownMono-Light.ttf",
+  "modification": "Remove diagonal contour from default zero; retain original outer/counter contours and advance. Derived family renamed Crown Mono."
+}

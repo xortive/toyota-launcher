@@ -1,0 +1,21 @@
+{
+  "uid": 10128,
+  "sdk": 29,
+  "stage": "passive-access",
+  "configurationChanged": false,
+  "receiverVersion": "2.25.1023.1625",
+  "receiverVersionCode": 2125102316,
+  "descriptor": "CarplayServer.ICarplayService",
+  "binderAlive": true,
+  "stateTransactionAccepted": true,
+  "replyBytes": 4,
+  "receiverState": 0,
+  "access": "available",
+  "gate": "blocked: Java video socket is occupied and native Surface transaction is unsupported",
+  "stockStopRequested": true,
+  "ordinaryBackgroundKillRequested": true,
+  "videoSocket": "unavailable",
+  "videoSocketError": "Address already in use",
+  "nativeSurfaceTransactionAccepted": false,
+  "stockServiceRestored": true
+}

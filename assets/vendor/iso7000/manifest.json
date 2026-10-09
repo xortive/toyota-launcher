@@ -1,0 +1,152 @@
+[
+  {
+    "asset": "face",
+    "iso7000": "1865",
+    "sourceFile": "assets/vendor/iso7000/1865.svg",
+    "sourceSha256": "1f25a28bb09041a5318e3b4ebe601ce518bed0d6c988eb6ca9c93981de68ea1e",
+    "sourcePage": "https://commons.wikimedia.org/wiki/File:ISO_7000_-_Ref-No_1865.svg",
+    "author": "Mrmw",
+    "license": "CC0-1.0",
+    "canvas": [
+      200,
+      200
+    ],
+    "conversion": "Strip registration marks; normalize paths and expand strokes; no nonuniform scaling",
+    "adaptations": {
+      "airflowArrowAddedStroke": 4,
+      "filledFanBlades": false,
+      "independentComponentFills": true
+    },
+    "bounds": [
+      44.92988750438304,
+      17.4130859375,
+      193.6474609375,
+      179.03785407512933
+    ]
+  },
+  {
+    "asset": "face-feet",
+    "iso7000": "1867",
+    "sourceFile": "assets/vendor/iso7000/1867.svg",
+    "sourceSha256": "da2e8156ee4adc9ed4763bc63291a8d58a271c7dd8e1ae07b53d32cba3c786ce",
+    "sourcePage": "https://commons.wikimedia.org/wiki/File:ISO_7000_-_Ref-No_1867.svg",
+    "author": "Mrmw",
+    "license": "CC0-1.0",
+    "canvas": [
+      200,
+      200
+    ],
+    "conversion": "Strip registration marks; normalize paths and expand strokes; no nonuniform scaling",
+    "adaptations": {
+      "airflowArrowAddedStroke": 4,
+      "filledFanBlades": false,
+      "independentComponentFills": true
+    },
+    "bounds": [
+      -0.677734375,
+      17.4130859375,
+      193.6474609375,
+      179.03785407512933
+    ]
+  },
+  {
+    "asset": "feet",
+    "iso7000": "1866",
+    "sourceFile": "assets/vendor/iso7000/1866.svg",
+    "sourceSha256": "4edef5dddb0e063e8f38861783cd219a273c6b35d5dd8b702fe0605a90ff4126",
+    "sourcePage": "https://commons.wikimedia.org/wiki/File:ISO_7000_-_Ref-No_1866.svg",
+    "author": "Mrmw",
+    "license": "CC0-1.0",
+    "canvas": [
+      200,
+      200
+    ],
+    "conversion": "Strip registration marks; normalize paths and expand strokes; no nonuniform scaling",
+    "adaptations": {
+      "airflowArrowAddedStroke": 4,
+      "filledFanBlades": false,
+      "independentComponentFills": true
+    },
+    "bounds": [
+      -0.677734375,
+      25.8466796875,
+      193.6474609375,
+      179.03785407512933
+    ]
+  },
+  {
+    "asset": "feet-defrost",
+    "iso7000": "1860B",
+    "sourceFile": "assets/vendor/iso7000/1860B.svg",
+    "sourceSha256": "87cdfb51c5b17312799a0f0ce1f3f881a20c1c7655eb08415692d79b36fa6c6f",
+    "sourcePage": "https://commons.wikimedia.org/wiki/File:ISO_7000_-_Ref-No_1860B.svg",
+    "author": "Mrmw",
+    "license": "CC0-1.0",
+    "canvas": [
+      200,
+      200
+    ],
+    "conversion": "Strip registration marks; normalize paths and expand strokes; no nonuniform scaling",
+    "adaptations": {
+      "airflowArrowAddedStroke": 4,
+      "filledFanBlades": false,
+      "independentComponentFills": true
+    },
+    "bounds": [
+      4.9697265625,
+      21.676661381940534,
+      189.7099609375,
+      172.82087737448705
+    ]
+  },
+  {
+    "asset": "fan",
+    "iso7000": "0089",
+    "sourceFile": "assets/vendor/iso7000/0089.svg",
+    "sourceSha256": "7790b43b95aea37ba83cc2d233b0126392730c2478733583375f91f0acf276e6",
+    "sourcePage": "https://commons.wikimedia.org/wiki/File:ISO_7000_-_Ref-No_0089.svg",
+    "author": "Mrmw",
+    "license": "CC0-1.0",
+    "canvas": [
+      200,
+      200
+    ],
+    "conversion": "Strip registration marks; normalize paths and expand strokes; no nonuniform scaling",
+    "adaptations": {
+      "airflowArrowAddedStroke": 4,
+      "filledFanBlades": true,
+      "independentComponentFills": true
+    },
+    "bounds": [
+      17.787679241925517,
+      17.78767924192553,
+      182.21232075807447,
+      182.2123207580745
+    ]
+  },
+  {
+    "asset": "climate",
+    "iso7000": "1865",
+    "sourceFile": "assets/vendor/iso7000/1865.svg",
+    "sourceSha256": "1f25a28bb09041a5318e3b4ebe601ce518bed0d6c988eb6ca9c93981de68ea1e",
+    "sourcePage": "https://commons.wikimedia.org/wiki/File:ISO_7000_-_Ref-No_1865.svg",
+    "author": "Mrmw",
+    "license": "CC0-1.0",
+    "canvas": [
+      200,
+      200
+    ],
+    "conversion": "Strip registration marks; normalize paths and expand strokes; no nonuniform scaling",
+    "adaptations": {
+      "airflowArrowAddedStroke": 4,
+      "filledFanBlades": false,
+      "independentComponentFills": true
+    },
+    "bounds": [
+      44.92988750438304,
+      17.4130859375,
+      193.6474609375,
+      179.03785407512933
+    ]
+  }
+]

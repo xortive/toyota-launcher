@@ -1,0 +1,195 @@
+{
+  "sources": [
+    {
+      "version": "117",
+      "file": "/Users/malonso/Downloads/86271_V253B0/117/FONT.BIN",
+      "size": 659456,
+      "sha256": "f31820b024ba2f840510f33cf6a723e07f7b1607af7dbf49331cb948eab678e2",
+      "undecoded_banks": [
+        {
+          "slot": 1,
+          "offset": 459156,
+          "count": 540,
+          "record_size": 386,
+          "height": 32,
+          "width": 32,
+          "kind": 2,
+          "flag": 19
+        },
+        {
+          "slot": 11,
+          "offset": 577122,
+          "count": 10,
+          "record_size": 386,
+          "height": 32,
+          "width": 32,
+          "kind": 6,
+          "flag": 19
+        },
+        {
+          "slot": 15,
+          "offset": 607092,
+          "count": 527,
+          "record_size": 98,
+          "height": 16,
+          "width": 16,
+          "kind": 2,
+          "flag": 19
+        }
+      ]
+    },
+    {
+      "version": "118",
+      "file": "/Users/malonso/Downloads/86271_V253B0/118/FONT.BIN",
+      "size": 659456,
+      "sha256": "f31820b024ba2f840510f33cf6a723e07f7b1607af7dbf49331cb948eab678e2"
+    },
+    {
+      "version": "129",
+      "file": "/Users/malonso/Downloads/86271_V253B0/129/FONT.BIN",
+      "size": 507904,
+      "sha256": "d461609dba4ad45030ea6520fad0b6aa5cc1465eee7c2cd40b39cacba1304bba"
+    },
+    {
+      "version": "141",
+      "file": "/Users/malonso/Downloads/86271_V253B0/141/FONT.BIN",
+      "size": 507904,
+      "sha256": "d461609dba4ad45030ea6520fad0b6aa5cc1465eee7c2cd40b39cacba1304bba"
+    },
+    {
+      "version": "146",
+      "file": "/Users/malonso/Downloads/86271_V253B0/146/FONT.BIN",
+      "size": 507904,
+      "sha256": "d461609dba4ad45030ea6520fad0b6aa5cc1465eee7c2cd40b39cacba1304bba"
+    },
+    {
+      "version": "152",
+      "file": "/Users/malonso/Downloads/86271_V253B0/152/FONT.BIN",
+      "size": 530432,
+      "sha256": "349e05ac566760bfdad12e081ae4e9907a681499206c0f665e1e197d9c1c7f90"
+    }
+  ],
+  "banks": [
+    {
+      "name": "jis-16x16",
+      "source_version": "117",
+      "width": 16,
+      "height": 16,
+      "format": "1bpp continuous MSB-first; 94-column JIS order",
+      "ttf": "font.ttf"
+    },
+    {
+      "name": "jis-12x16",
+      "source_version": "117",
+      "width": 12,
+      "height": 16,
+      "format": "1bpp continuous MSB-first; 94-column JIS order",
+      "ttf": "font.ttf"
+    },
+    {
+      "name": "v117-slot02-8x8",
+      "source_version": "117",
+      "width": 8,
+      "height": 8,
+      "slot": 2,
+      "kind": 1,
+      "flag": 17,
+      "stride_bits": 8,
+      "format": "explicit big-endian code + MSB-first row bitmap",
+      "ttf": "font.ttf"
+    },
+    {
+      "name": "v117-slot03-8x16",
+      "source_version": "117",
+      "width": 8,
+      "height": 16,
+      "slot": 3,
+      "kind": 1,
+      "flag": 17,
+      "stride_bits": 8,
+      "format": "explicit big-endian code + MSB-first row bitmap",
+      "ttf": "font.ttf"
+    },
+    {
+      "name": "v117-slot04-16x16",
+      "source_version": "117",
+      "width": 16,
+      "height": 16,
+      "slot": 4,
+      "kind": 1,
+      "flag": 17,
+      "stride_bits": 16,
+      "format": "explicit big-endian code + MSB-first row bitmap",
+      "ttf": "font.ttf"
+    },
+    {
+      "name": "v117-slot06-16x16",
+      "source_version": "117",
+      "width": 16,
+      "height": 16,
+      "slot": 6,
+      "kind": 3,
+      "flag": 17,
+      "stride_bits": 16,
+      "format": "explicit big-endian code + MSB-first row bitmap"
+    },
+    {
+      "name": "v117-slot07-16x16",
+      "source_version": "117",
+      "width": 16,
+      "height": 16,
+      "slot": 7,
+      "kind": 3,
+      "flag": 17,
+      "stride_bits": 16,
+      "format": "explicit big-endian code + MSB-first row bitmap"
+    },
+    {
+      "name": "v117-slot10-6x10",
+      "source_version": "117",
+      "width": 6,
+      "height": 10,
+      "slot": 10,
+      "kind": 5,
+      "flag": 17,
+      "stride_bits": 16,
+      "format": "explicit big-endian code + MSB-first row bitmap",
+      "ttf": "font.ttf"
+    },
+    {
+      "name": "v117-slot13-16x16",
+      "source_version": "117",
+      "width": 16,
+      "height": 16,
+      "slot": 13,
+      "kind": 1,
+      "flag": 17,
+      "stride_bits": 16,
+      "format": "explicit big-endian code + MSB-first row bitmap",
+      "ttf": "font.ttf"
+    },
+    {
+      "name": "v117-slot14-16x24",
+      "source_version": "117",
+      "width": 16,
+      "height": 24,
+      "slot": 14,
+      "kind": 1,
+      "flag": 17,
+      "stride_bits": 16,
+      "format": "explicit big-endian code + MSB-first row bitmap"
+    },
+    {
+      "name": "v152-slot04-16x16",
+      "source_version": "152",
+      "width": 16,
+      "height": 16,
+      "slot": 4,
+      "kind": 1,
+      "flag": 17,
+      "stride_bits": 16,
+      "format": "explicit big-endian code + MSB-first row bitmap",
+      "ttf": "font.ttf"
+    }
+  ]
+}

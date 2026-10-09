@@ -1,0 +1,10 @@
+{
+  "source": "https://github.com/google/fonts/tree/main/ofl/notosansjp",
+  "download": "https://raw.githubusercontent.com/google/fonts/main/ofl/notosansjp/NotoSansJP%5Bwght%5D.ttf",
+  "sha256": "c2f3b4d463500a2ddcd3849cded1fceeb9fd6d1c32e6cbecd568453ba50fc68f",
+  "instance": {
+    "wght": 300
+  },
+  "staticFile": "NotoSansJP-Light.ttf",
+  "license": "NotoSansJP-OFL.txt"
+}

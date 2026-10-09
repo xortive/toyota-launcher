@@ -1,0 +1,77 @@
+package dev.crown.headunit.model
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class FeedbackTest {
+    @Test fun ambientDecodesBiasedTenthsAndUnitFlag() {
+        assertNull(AmbientTemperature.celsius(null))
+        assertNull(AmbientTemperature.celsius(0))
+        assertNull(AmbientTemperature.celsius(-1))
+        assertEquals(-40.0, AmbientTemperature.celsius(600)!!, 0.001)
+        assertEquals(0.0, AmbientTemperature.celsius(1000)!!, 0.001)
+        assertEquals(25.5, AmbientTemperature.celsius(1255)!!, 0.001)
+        assertEquals(0.0, AmbientTemperature.celsius(0x10000000 or 1320)!!, 0.001)
+        assertEquals(25.0, AmbientTemperature.celsius(0x10000000 or 1770)!!, 0.001)
+    }
+    @Test fun amplifier255NeverBecomesAnAdjustment() {
+        val parser = FytFeedback()
+        val valid = parser.apply(VehicleState(), 142, intArrayOf(52))
+        val invalid = parser.apply(valid, 142, intArrayOf(255))
+        val volume = invalid.amplifier.getValue(AmpSetting.VOLUME)
+        assertNull(volume.current)
+        assertEquals(52, volume.lastValid)
+        assertNull(volume.adjusted(1, AmpSetting.VOLUME))
+        assertNull(volume.adjusted(-1, AmpSetting.VOLUME))
+        assertEquals(invalid, invalid.simulate(VehicleAction.AmplifierStep(AmpSetting.VOLUME, -1)))
+        assertEquals(40, parser.apply(invalid, 142, intArrayOf(40)).amplifier.getValue(AmpSetting.VOLUME).current)
+    }
+    @Test fun is300TemperatureIndicesMatchStockRenderer() {
+        val parser = FytFeedback()
+        assertEquals("20.0", parser.temperature(5).label())
+        assertEquals("25.5", parser.temperature(16).label())
+        assertEquals("18.0", parser.temperature(1).label())
+        assertEquals("32.5", parser.temperature(30).label())
+        assertEquals(Temperature.Unknown, parser.temperature(255))
+        assertEquals(Temperature.Unknown, parser.temperature(31))
+        assertEquals(Temperature.Low, parser.temperature(-2))
+        assertEquals(Temperature.High, parser.temperature(-3))
+        assertEquals(Temperature.Unknown, parser.temperature(-1))
+        parser.unit = TemperatureUnit.FAHRENHEIT
+        assertEquals("68.0", parser.temperature(5).label())
+        assertEquals("77.0", parser.temperature(16).label())
+        assertEquals(Temperature.Unknown, parser.temperature(255))
+    }
+    @Test fun frontDefrostIsIndependentFromAirflow() {
+        val p = FytFeedback()
+        var state = VehicleState()
+        for ((code, value) in listOf(18 to 1, 19 to 0, 20 to 1, 15 to 0)) state = p.apply(state,code,intArrayOf(value))
+        assertEquals(Airflow.FEET_WINDSHIELD,state.airflow)
+        assertEquals(false,state.frontDefrost)
+        state = p.apply(state,15,intArrayOf(1))
+        assertEquals(true,state.frontDefrost)
+        assertEquals(Airflow.FEET_WINDSHIELD,state.airflow)
+    }
+    @Test fun invalidFlagsAndFanBecomeUnknown() {
+        val p=FytFeedback()
+        assertNull(p.apply(VehicleState.demo(),21,intArrayOf(255)).fan)
+        assertNull(p.apply(VehicleState.demo(),11,intArrayOf(2)).ac)
+        assertEquals(VehicleState(),p.apply(VehicleState(),27,null))
+        assertNull(p.apply(VehicleState(),138,intArrayOf(2)).asl)
+    }
+    @Test fun rightHandDriveAndReverseSideMapping() {
+        val p=FytFeedback()
+        assertEquals("25.5",p.apply(VehicleState(),27,intArrayOf(16)).passenger.label())
+        p.reverseSides=true
+        assertEquals("25.5",p.apply(VehicleState(),27,intArrayOf(16)).driver.label())
+    }
+    @Test fun demoLimitsAndDiscreteAsl() {
+        var s=VehicleState.demo()
+        repeat(100) { s=s.simulate(VehicleAction.TemperatureStep(true,-1)) }
+        assertEquals(Temperature.Low,s.passenger)
+        assertEquals("18.0",s.simulate(VehicleAction.TemperatureStep(true,1)).passenger.label())
+        repeat(100) { s=s.simulate(VehicleAction.FanStep(1)) }
+        assertEquals(7,s.fan)
+        assertEquals(true,s.simulate(VehicleAction.Asl(true)).asl)
+    }
+}

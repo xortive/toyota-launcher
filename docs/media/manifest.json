@@ -1,0 +1,69 @@
+{
+  "apk_sha256": "4374e00a56ca82856934572d42b36472440e85568126d3c81496e9773e5bbc79",
+  "source": "debug emulator mocks; projection is a UI stand-in",
+  "canvas": [
+    1280,
+    720
+  ],
+  "density": 144,
+  "gif_width": 960,
+  "fps": 10,
+  "language": "en",
+  "clips": [
+    {
+      "file": "launcher.gif",
+      "page": "HOME",
+      "scenario": "BLUETOOTH",
+      "bytes": 690854
+    },
+    {
+      "file": "climate.gif",
+      "page": "CLIMATE",
+      "scenario": "BLUETOOTH",
+      "bytes": 431883
+    },
+    {
+      "file": "radio.gif",
+      "page": "RADIO",
+      "scenario": "BLUETOOTH",
+      "bytes": 460660
+    },
+    {
+      "file": "android-auto.gif",
+      "page": "PROJECTION",
+      "scenario": "ANDROID_AUTO",
+      "bytes": 242443
+    },
+    {
+      "file": "bluetooth.gif",
+      "page": "BT_MUSIC",
+      "scenario": "BLUETOOTH",
+      "bytes": 330200
+    },
+    {
+      "file": "phone.gif",
+      "page": "BT_PHONE",
+      "scenario": "BLUETOOTH",
+      "bytes": 789244
+    },
+    {
+      "file": "audio.gif",
+      "page": "EQUALIZER",
+      "scenario": "BLUETOOTH",
+      "bytes": 414851
+    },
+    {
+      "file": "settings.gif",
+      "page": "SETTINGS",
+      "scenario": "BLUETOOTH",
+      "bytes": 2842781
+    },
+    {
+      "file": "carplay.gif",
+      "page": "PROJECTION",
+      "scenario": "CARPLAY",
+      "bytes": 632359,
+      "apk_sha256": "4374e00a56ca82856934572d42b36472440e85568126d3c81496e9773e5bbc79"
+    }
+  ]
+}
