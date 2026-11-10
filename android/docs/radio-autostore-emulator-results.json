@@ -1,0 +1,7 @@
+{
+  "scope": "Emulator UI/synthetic scan only; no JNI, hardware strength or native cancellation proof",
+  "debug_apk_sha256": "ffd552f4daf6a616c3b75c4f403bd5ae714d28e2cfee8b13fd7ec8160afd0e72",
+  "scan_order_persists": true,
+  "family_confirmation": true,
+  "synthetic_eighteen_fm_slots": true
+}

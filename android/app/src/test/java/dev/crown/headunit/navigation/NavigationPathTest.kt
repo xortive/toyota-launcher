@@ -5,6 +5,21 @@ import org.junit.Test
 import kotlin.random.Random
 
 class NavigationPathTest {
+    @Test fun advancedDspAndItsConfirmationReturnThroughSubwoofer() {
+        val path=NavigationPath();path.reset(Page.SUBWOOFER)
+        path.open(Page.DSP_SETTINGS);path.open(Page.INTERACTION)
+        assertEquals(Page.DSP_SETTINGS,path.back());assertEquals(Page.SUBWOOFER,path.back());assertEquals(Page.SETTINGS,path.back())
+        path.reset(Page.DSP_SETTINGS)
+        assertEquals(listOf(Page.HOME,Page.SETTINGS,Page.SUBWOOFER,Page.DSP_SETTINGS),path.snapshot)
+    }
+    @Test fun nowPlayingAllowsProjectionAndAnExplicitHomeReturn() {
+        val path=NavigationPath(); path.open(Page.NOW_PLAYING); path.open(Page.PROJECTION)
+        assertEquals(Page.NOW_PLAYING,path.back())
+        path.open(Page.HOME); assertEquals(listOf(Page.HOME),path.snapshot)
+        path.reset(Page.NOW_PLAYING); assertEquals(Page.HOME,path.back())
+        assertTrue(Page.NOW_PLAYING in NavigationInventory.routes.getValue(Page.HOME))
+        assertTrue(Page.PROJECTION in NavigationInventory.routes.getValue(Page.NOW_PLAYING))
+    }
     @Test fun soundReturnsToTheCallerAfterSwitchingAudioTabs() {
         val path=NavigationPath()
         listOf(Page.PHONE_LINK,Page.BT_MUSIC,Page.EQUALIZER).forEach { path.open(it) }

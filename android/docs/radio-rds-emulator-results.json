@@ -1,0 +1,14 @@
+{
+  "requestId": "451f3c9c491c4a65a012ab8aa9054bab",
+  "scope": "Captured factory Java Rdscallback/Handler plus real controller with synthetic tuner; no JNI callback or hardware acceptance",
+  "capturedCallbackIdsAndAfWithoutStockApplication": true,
+  "burstCoalescesLatestPerEvent": true,
+  "queuedOldGenerationDiscarded": true,
+  "retiredNativeCallbacksDiscarded": true,
+  "unrelatedHandlerMessagePreserved": true,
+  "controllerAfSwitchRefreshesWithoutRetuning": true,
+  "sourceRetiresCallbackOwner": true,
+  "success": true,
+  "debug_apk_sha256": "6b3112e3cd3631c7b9bd30b87e4d1ce400764c4c056ada1ac9912ddc40dd2ec6",
+  "factory_apk_sha256": "b6c254765276fc256bfa181b4907d2a24a02c7acb06074ff80f65eae6b2b4b7c"
+}

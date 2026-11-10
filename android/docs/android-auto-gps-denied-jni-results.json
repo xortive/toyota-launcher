@@ -1,0 +1,26 @@
+{
+  "requestId": "8e371f21c8b2495cb4e75f05eaacdfbc",
+  "metadataBridge": true,
+  "keyEventLinkage": true,
+  "supportedRealSensors": [
+    10
+  ],
+  "gpsSensorJniLinkage": false,
+  "mediaFocusGatePreservesGuidance": true,
+  "discoveryVersionVerified": true,
+  "wirelessDiscovery": true,
+  "wifiEndpointRegistered": true,
+  "nativeTcpBytes": 30,
+  "success": true,
+  "receiver": "captured CarLink Java/JNI (emulator override)",
+  "codedWidth": 1280,
+  "codedHeight": 720,
+  "heightMargin": 88,
+  "phoneConnected": false,
+  "nativeStartup": true,
+  "events": [
+    "Android Auto receiver configured with headunit driver side and persistent climate controls"
+  ],
+  "launcher_apk_sha256": "360c3f26323f110f87e36e75bd249314047b32ad4de608addaf65af9b92260fe",
+  "factory_apk_sha256": "65c970a06013ec5515b4361116c16f0759b7f32bb8ac9e5669d3b11c2a94570e"
+}

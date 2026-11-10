@@ -6,7 +6,7 @@ import dev.crown.headunit.model.*
 class EmulatorMedia {
     enum class Scenario(val title:String) {
         BLUETOOTH("Bluetooth music"), DISCONNECTED("No phone connected"), INCOMING("Incoming Bluetooth call"),
-        CALL("Active Bluetooth call"), CARPLAY("CarPlay preview"), ANDROID_AUTO("Android Auto preview")
+        CALL("Active Bluetooth call"), WAITING("Waiting Bluetooth call"), HELD("Held Bluetooth call"), CONFERENCE("Conference call"), CARPLAY("CarPlay preview"), ANDROID_AUTO("Android Auto preview")
     }
     var scenario=Scenario.BLUETOOTH; private set
     var projectionConnected=false; private set
@@ -20,6 +20,7 @@ class EmulatorMedia {
             Scenario.DISCONNECTED->PhoneState(phase=0)
             Scenario.INCOMING->PhoneState(phase=4,number="5550102040",hfp=1,muted=false)
             Scenario.CALL->PhoneState(phase=5,number="5550102040",elapsedMillis=83000,hfp=1,muted=false)
+            Scenario.WAITING,Scenario.HELD,Scenario.CONFERENCE->PhoneState(phase=when(next){Scenario.WAITING->4;Scenario.HELD->5;else->7},number="5550102040",otherNumber="5550104020",multiCall=true,elapsedMillis=83000,hfp=1,muted=false)
             else->PhoneState(phase=2,hfp=1,muted=false)
         },address=if(next==Scenario.DISCONNECTED)null else PHONE,
             name=if(next==Scenario.DISCONNECTED)"" else "Alex’s phone",
@@ -27,16 +28,22 @@ class EmulatorMedia {
         metadata()
     }
     fun projection(connected:Boolean) { projectionConnected=connected }
-    fun connectCall() { if(bluetooth.phone.phase==3) bluetooth=bluetooth.copy(phone=bluetooth.phone.copy(phase=5,elapsedMillis=0)) }
+    fun feedback(code:Int,ints:IntArray?=null,strings:Array<String>?=null) { bluetooth=bluetooth.apply(code,ints,strings) }
+    fun syncMessage(message:String) { bluetooth=bluetooth.copy(syncMessage=message) }
+    fun connectCall() { if(bluetooth.phone.phase==3) bluetooth=bluetooth.copy(phone=bluetooth.phone.copy(phase=5,rawPhase=5,elapsedMillis=0)) }
     fun tick() { if(bluetooth.phone.phase in listOf(5,7)) bluetooth=bluetooth.copy(phone=bluetooth.phone.copy(elapsedMillis=bluetooth.phone.elapsedMillis+1000)) }
     fun phone(action:PhoneAction) {
         if(bluetooth.phone.command(action)==null) return
         val p=bluetooth.phone
         bluetooth=bluetooth.copy(phone=when(action) {
-            PhoneAction.ANSWER->p.copy(phase=5,elapsedMillis=0)
-            PhoneAction.END->p.copy(phase=2,number=null,elapsedMillis=0,muted=false)
+            PhoneAction.ANSWER->p.copy(phase=5,rawPhase=5,elapsedMillis=0)
+            PhoneAction.END->p.apply(9,intArrayOf(2),null).copy(muted=false)
             PhoneAction.AUDIO->p.copy(hfp=if(p.hfp==1)0 else 1)
             PhoneAction.MUTE->p.copy(muted=p.muted!=true)
+            PhoneAction.SWAP->p.copy(phase=5,rawPhase=5,number=p.otherNumber,otherNumber=p.number)
+            PhoneAction.MERGE->p.copy(phase=7,rawPhase=7)
+            PhoneAction.END_CURRENT->p.copy(phase=5,rawPhase=5,number=p.otherNumber,otherNumber=null,multiCall=false)
+            PhoneAction.END_HELD->p.copy(phase=5,rawPhase=5,otherNumber=null,multiCall=false)
         })
     }
     private fun metadata() {
@@ -67,9 +74,10 @@ class EmulatorMedia {
             23->bluetooth=bluetooth.copy(values=bluetooth.values+(32 to (text?.toIntOrNull() ?: v)))
             28->bluetooth=bluetooth.copy(values=bluetooth.values+(20 to if(v>0)5 else 0))
             30->bluetooth=bluetooth.copy(values=bluetooth.values+(33 to v))
+            29->bluetooth=bluetooth.apply(31,intArrayOf(v),null)
         }
     }
-    fun sync(history:Boolean) { bluetooth=bluetooth.copy(syncMessage=if(history) "Call history synced" else "Contacts synced",contacts=contacts(),recents=recents()) }
+    fun sync(history:Boolean) { bluetooth=if(history)bluetooth.copy(syncMessage="Call history synced",recents=recents()) else bluetooth.copy(syncMessage="Contacts synced",contacts=contacts()) }
     fun radio(command:Int,values:IntArray) {
         val v=values.firstOrNull() ?: 0
         val callback=mapOf(12 to 2,14 to if(v==0)17 else 18,15 to 19,16 to 15,17 to 21,18 to 23,19 to 9,20 to 6,21 to 5)[command]
@@ -88,7 +96,12 @@ class EmulatorMedia {
             7->radio.presets[v]?.let { tune(it); radio=radio.copy(values=radio.values+(3 to v)) }
             8->radio=radio.copy(presets=radio.presets+(v to radio.frequency!!),values=radio.values+(3 to v))
             9->{ radio=radio.copy(values=radio.values+(20 to if(radio.values[20]==1)0 else 1)); tune(radio.frequency!!+radio.step!!*10) }
-            10->{ val base=radio.presetOffset!!; radio=radio.copy(presets=radio.presets+(0..5).associate { base+it to radio.minimum!!+it*radio.step!!*25 }) }
+            10->{
+                val fm=radio.fm==true; val base=if(fm)65536 else 0; val capacity=if(fm)18 else 12
+                val found=(0 until capacity).associate { base+it to radio.minimum!!+it*radio.step!!*2 }
+                radio=radio.copy(presets=radio.presets+found,values=radio.values+(0 to base),issue="Stored $capacity ${if(fm)"FM" else "AM"} stations; 0 default slots")
+                tune(found.getValue(base))
+            }
             11->{ val fm=v>=65536; radio=radio.copy(values=(radio.values-3)+(0 to v)+(1 to if(fm)10110 else 810),minimum=if(fm)8750 else 530,maximum=if(fm)10800 else 1710,step=if(fm)10 else 10); tune(radio.frequency!!) }
             13->values.getOrNull(1)?.let(::tune)
         }

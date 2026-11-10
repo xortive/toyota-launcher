@@ -16,9 +16,27 @@ class MediaRepository private constructor(private val context:Context) {
     private val prefs=context.getSharedPreferences("media",Context.MODE_PRIVATE)
     val policy=AudioPolicy(prefs.getString("source",null)?.let { runCatching { AudioSource.valueOf(it) }.getOrNull() })
     var radio=RadioState(); private set
-    var bluetooth=BluetoothState(); private set
+    @Volatile var bluetooth=BluetoothState(); private set
+    private val powerTransition=BluetoothPowerTransition()
+    @Volatile private var powerWriteGeneration=0L
+    @Volatile var bluetoothPowerRevision=0L; private set
+    val requestedBluetoothPower get()=powerTransition.requested
+    val bluetoothPowerUnconfirmed get()=powerTransition.unconfirmed
+    private val powerTimeout=Runnable { powerWriteGeneration++; powerTransition.expire(); notifyChanged() }
     private var started=false
     private val preview=if(EmulatorPreview.enabled) EmulatorMedia() else null
+    private var previewFrozen=false
+    private var previewPowerEcho=true
+    fun previewPowerFeedback(enabled:Boolean) { if(preview!=null)previewPowerEcho=enabled }
+    private val contactBooks=mutableMapOf<String,PhoneContactBook>()
+    private val automaticSync=AutomaticContactSync()
+    private var previewSync:Runnable?=null
+    private var syncGeneration=0L
+    fun freezePreviewUpdates(frozen:Boolean) { if(preview!=null)previewFrozen=frozen }
+    fun previewBluetoothFeedback(code:Int,ints:IntArray?=null,strings:Array<String>?=null) {
+        val mock=preview ?: return
+        mock.feedback(code,ints,strings); publishPreview()
+    }
     val previewScenario get()=preview?.scenario
     val projectionConnected get()=preview?.projectionConnected ?: (dev.crown.headunit.projection.ProjectionService.instance?.nativeState==4)
     fun previewScenario(scenario:EmulatorMedia.Scenario) {
@@ -29,14 +47,22 @@ class MediaRepository private constructor(private val context:Context) {
     }
     private fun publishPreview() {
         val mock=preview ?: return
+        if(bluetooth.address!=mock.bluetooth.address || !mock.bluetooth.linked)finishSync("")
+        val previous=bluetooth
         radio=mock.radio; bluetooth=mock.bluetooth
-        policy.call(bluetooth.phone.active); notifyChanged(); notifyPhone()
+        observeBluetoothPower(previous)
+        policy.call(bluetooth.phone.active); notifyChanged(); notifyPhone(); maybeAutomaticSync()
+    }
+    fun previewRadioFailure() {
+        if(preview==null)return
+        radio=radio.copy(nativeReady=false,issue="Radio open unavailable. Select Radio again to retry; check factory radio setup.")
+        notifyChanged()
     }
     private val previewTick=object:Runnable {
         override fun run() {
             val mock=preview ?: return
             val changing=mock.bluetooth.phone.phase in listOf(5,7) || mock.radio.values[20]==1
-            if(changing) {
+            if(changing && !previewFrozen) {
                 mock.tick()
                 if(mock.radio.values[20]==1) mock.radio(5,intArrayOf())
                 publishPreview()
@@ -53,14 +79,15 @@ class MediaRepository private constructor(private val context:Context) {
     private var pendingPhoneChoice=false
     private var sessionMode:PhoneMode?=null
     private var sessionUsb:String?=null
+    private var sessionBluetooth:String?=null
     private var permissionSession:String?=null
-    private var contactSync=false
-    private var historySync=false
+    @Volatile private var contactSync=false
+    @Volatile private var historySync=false
     private var historyStage=0
     private var syncAddress:String?=null
     private var wasLoading=false
-    private var contactsBuffer=mutableListOf<Contact>()
-    private var historyBuffer=mutableListOf<RecentCall>()
+    private val contactsBuffer=BoundedTransfer<Contact>(10000)
+    private val historyBuffer=BoundedTransfer<RecentCall>(5000)
     private val timeout=Runnable { finishSync("Sync did not complete. Allow contacts and call history sharing on your phone, then retry.") }
     private val system:FytModule=FytModule(context,0,listOf(0),{ _,ints,_->
         val actual=AudioSource.entries.firstOrNull { it.fytId==ints?.firstOrNull() }
@@ -79,16 +106,19 @@ class MediaRepository private constructor(private val context:Context) {
         radio=state.copy(connected=radio.connected); notifyChanged()
     },{ command,values -> tuner.send(command,values) })
     private val tuner:FytModule=FytModule(context,1,(0..29).toList(),{ code,ints,strings ->
-        if(nativeRadio.available) nativeRadio.feedback(code,ints,strings) else radio=radio.apply(code,ints,strings)
+        if(nativeRadio.handlesCommands) nativeRadio.feedback(code,ints,strings) else radio=radio.apply(code,ints,strings)
         notifyChanged()
     },{ ready ->
         radio=if(ready) radio.copy(connected=true) else radio.copy(connected=false); notifyChanged()
+        if(!ready)nativeRadio.leave()
         if(ready && policy.selected==AudioSource.RADIO) nativeRadio.start(radio)
     })
-    private val bt:FytModule=FytModule(context,2,listOf(0,1,2,5,6,7,8,9,12,13,14,15,16,18,20,21,22,24,25,26,28,29,31,32,33,34,35,42,44,45),::receiveBluetooth,{ ready ->
+    private val bt:FytModule=FytModule(context,2,listOf(6,9,0,1,2,5,7,8,12,13,14,15,16,18,20,21,22,24,25,26,28,29,31,32,33,34,35,42,43,44,45,47,51),::receiveBluetooth,{ ready ->
+        val previous=bluetooth; bluetoothPowerRevision++
         bluetooth=if(ready) bluetooth.copy(connected=true) else BluetoothState()
+        observeBluetoothPower(previous)
         if(!ready) finishSync("Bluetooth disconnected")
-        notifyChanged(); notifyPhone()
+        notifyChanged(); notifyPhone(); maybeAutomaticSync()
     })
     fun start() {
         if(started) return; started=true
@@ -104,6 +134,7 @@ class MediaRepository private constructor(private val context:Context) {
                         }
                     }
                     associateOnPermission=null; notifyChanged()
+                    dev.crown.headunit.projection.ProjectionService.instance?.usbPermissionResult(intent)
                 }
             }
         }
@@ -115,8 +146,9 @@ class MediaRepository private constructor(private val context:Context) {
     fun observe(observer:()->Unit) { observers.add(observer); observer() }
     fun unobserve(observer:()->Unit) { observers.remove(observer) }
     private fun notifyChanged() { observers.toList().forEach { it() } }
-    private fun notifyPhone() { phoneObservers.toList().forEach { it(bluetooth.phone) } }
-    fun observePhone(observer:(PhoneState)->Unit) { phoneObservers.add(observer); observer(bluetooth.phone) }
+    fun phoneDisplay()=bluetooth.phone.resolveCallers(bluetooth.contacts.map { it.name to it.number })
+    private fun notifyPhone() { val display=phoneDisplay(); phoneObservers.toList().forEach { it(display) } }
+    fun observePhone(observer:(PhoneState)->Unit) { phoneObservers.add(observer); observer(phoneDisplay()) }
     fun unobservePhone(observer:(PhoneState)->Unit) { phoneObservers.remove(observer) }
     fun acquirePopup() { popupOwners++; suppressStock(true) }
     fun releasePopup() { popupOwners=(popupOwners-1).coerceAtLeast(0); if(popupOwners==0) suppressStock(false) }
@@ -125,16 +157,19 @@ class MediaRepository private constructor(private val context:Context) {
         context.sendBroadcast(Intent("com.android.ecar.send").setPackage("com.syu.ms").putExtra("ecarSendKey",if(own) "BluetoothMakeCall" else "HideCallUI"))
     }
     private fun receiveBluetooth(code:Int,ints:IntArray?,strings:Array<String>?) {
+        val previous=bluetooth
         val oldAddress=bluetooth.address
         bluetooth=bluetooth.apply(code,ints,strings)
+        observeBluetoothPower(previous)
         if(code==6 && bluetooth.address!=oldAddress) {
             finishSync("")
             bluetooth=bluetooth.copy(contacts=emptyList(),recents=emptyList(),title="",artist="",album="",syncMessage="",values=bluetooth.values-44-45)
+            if(oldAddress!=null)bluetooth=bluetooth.copy(phone=PhoneState(uncertainCall=policy.calling))
             loadCache()
         }
-        if(code==9) {
+        if(code==9 || code==31 && bluetooth.powerOn==false) {
             if(bluetooth.phone.active) nativeRadio.leave()
-            policy.call(bluetooth.phone.active || projectionCalling)?.let { systemCommand(0,it.fytId) }
+            policy.call(bluetooth.phone.active || projectionCalling)?.let(::restoreSource)
             if(popupOwners>0) suppressStock(true)
             if(bluetooth.phone.phase==0) finishSync("Phone disconnected")
         }
@@ -142,36 +177,72 @@ class MediaRepository private constructor(private val context:Context) {
             val number=strings[1].filter { it.isDigit() || it=='+' }.take(64)
             if(number.isNotBlank()) {
                 val contact=Contact(strings[0].ifBlank { number }.take(256),number)
-                if(contact !in contactsBuffer) contactsBuffer.add(contact)
+                contactsBuffer.add(contact)
                 bluetooth=bluetooth.copy(syncMessage="Syncing contacts (${contactsBuffer.size})")
             }
         }
         if(code==35 && historySync && syncAddress==bluetooth.address && strings!=null && strings.size>=3 && ints?.firstOrNull() in 4..6) {
             val record=RecentCall(ints!![0],strings[0].take(256),strings[1].take(64),strings[2].take(64))
-            if(record !in historyBuffer) historyBuffer.add(record)
+            historyBuffer.add(record)
         }
-        if(code==29 && (contactSync || historySync)) {
+        if(code==29 && (contactSync || historySync) && bluetooth.linked && syncAddress==bluetooth.address) {
             val loading=ints?.firstOrNull() in listOf(2,4)
             if(loading) wasLoading=true
             else if(wasLoading) {
                 wasLoading=false
                 if(contactSync) {
-                    bluetooth=bluetooth.copy(contacts=contactsBuffer.sortedBy { it.name.lowercase(Locale.ROOT) })
-                    saveCache(); finishSync(if(contactsBuffer.isEmpty()) "No contacts received. Check sharing permission on your phone." else "Contacts synced")
+                    if(contactsBuffer.isNotEmpty())bluetooth=bluetooth.copy(contacts=contactsBuffer.sortedBy { it.name.lowercase(Locale.ROOT) })
+                    reconcileContactBook()
+                    saveCache(); finishSync(when { contactsBuffer.isEmpty()->"No contacts received. Check sharing permission on your phone; saved contacts kept."
+                        contactsBuffer.overflowed->"Partial transfer: first 10,000 contacts saved"; else->"Contacts synced" })
                 } else if(historyStage<2) { historyStage++; btCommand(35+historyStage) }
                 else {
-                    bluetooth=bluetooth.copy(recents=historyBuffer.toList()); saveCache()
-                    finishSync(if(historyBuffer.isEmpty()) "No call history received. Check sharing permission on your phone." else "Call history synced")
+                    if(historyBuffer.isNotEmpty())bluetooth=bluetooth.copy(recents=historyBuffer.toList()); saveCache()
+                    finishSync(when { historyBuffer.isEmpty()->"No call history received. Check sharing permission on your phone; saved history kept."
+                        historyBuffer.overflowed->"Partial transfer: first 5,000 call records saved"; else->"Call history synced" })
                 }
             }
         }
-        notifyChanged(); notifyPhone()
+        notifyChanged(); notifyPhone(); maybeAutomaticSync()
     }
     fun projectionCall(active:Boolean) {
+        if(projectionCalling==active)return
         projectionCalling=active
         if(active) nativeRadio.leave()
-        policy.call(active || bluetooth.phone.active)?.let { systemCommand(0,it.fytId) }
+        policy.call(active || bluetooth.phone.active)?.let(::restoreSource)
+        notifyChanged(); maybeAutomaticSync()
+    }
+    private fun restoreSource(source:AudioSource) {
+        systemCommand(0,source.fytId)
+        if(preview==null && source==AudioSource.RADIO)nativeRadio.start(radio)
+    }
+    val projectionUsingBluetooth get()=if(preview!=null)preview.projectionConnected else
+        dev.crown.headunit.projection.ProjectionService.instance?.snapshot?.phase?.let {
+            it !in listOf(dev.crown.headunit.projection.ProjectionPhase.IDLE,dev.crown.headunit.projection.ProjectionPhase.FAILED)
+        } ?: false
+    fun canChangeBluetoothPower()=requestedBluetoothPower==null && bluetooth.powerOn?.let {
+        bluetooth.powerArguments(!it,policy.calling,projectionUsingBluetooth,syncing)!=null
+    }==true
+    fun changeBluetoothPower(enabled:Boolean,revision:Long):Boolean {
+        if(revision!=bluetoothPowerRevision || requestedBluetoothPower!=null)return false
+        val arguments=bluetooth.powerArguments(enabled,policy.calling,projectionUsingBluetooth,syncing) ?: return false
+        val generation=++powerWriteGeneration
+        powerTransition.request(enabled); main.removeCallbacks(powerTimeout); main.postDelayed(powerTimeout,8000)
         notifyChanged()
+        if(preview!=null) { if(previewPowerEcho) { preview.bt(29,arguments); publishPreview() } }
+        else bt.send(29,arguments,allowed={ generation==powerWriteGeneration && revision==bluetoothPowerRevision &&
+            bluetooth.powerArguments(enabled,policy.calling,projectionUsingBluetooth,syncing)!=null })
+        return true
+    }
+    private fun observeBluetoothPower(previous:BluetoothState) {
+        val pending=requestedBluetoothPower!=null
+        if(previous.address!=bluetooth.address || previous.powerOn!=bluetooth.powerOn || previous.connected!=bluetooth.connected) {
+            bluetoothPowerRevision++
+            if(previous.address!=bluetooth.address)powerTransition.cancel()
+        }
+        powerTransition.observe(bluetooth.connected,bluetooth.powerOn)
+        if(pending && requestedBluetoothPower==null)powerWriteGeneration++
+        if(requestedBluetoothPower==null)main.removeCallbacks(powerTimeout)
     }
     fun select(source:AudioSource):Boolean {
         if(!policy.select(source)) return false
@@ -186,12 +257,14 @@ class MediaRepository private constructor(private val context:Context) {
         if(source==AudioSource.RADIO) nativeRadio.start(radio) else nativeRadio.leave()
         notifyChanged(); return true
     }
-    fun systemCommand(command:Int,vararg values:Int) { if(preview==null) system.send(command,values) }
+    fun systemCommand(command:Int,vararg values:Int,strings:Array<String>?=null) { if(preview==null) system.send(command,values,strings) }
     fun radioCommand(command:Int,vararg values:Int) {
         if(!radio.connected || policy.calling) return
         if(preview!=null) { preview.radio(command,values); publishPreview(); return }
         if(!nativeRadio.command(command,values)) tuner.send(command,values)
     }
+    fun radioScanOrder()=nativeRadio.scanOrder()
+    fun radioScanOrder(order:RadioScanOrder) { nativeRadio.scanOrder(order); notifyChanged() }
     fun btCommand(command:Int,vararg values:Int) { if(preview!=null) { preview.bt(command,values); publishPreview() } else if(bluetooth.connected) bt.send(command,values) }
     fun btText(command:Int,text:String) {
         if(preview!=null) {
@@ -199,14 +272,30 @@ class MediaRepository private constructor(private val context:Context) {
             if(command==7) main.postDelayed({ if(bluetooth.phone.phase==3) { preview.connectCall(); publishPreview() } },1200)
         } else if(bluetooth.connected) bt.send(command,strings=arrayOf(text))
     }
+    fun connectProjectionPhone(address:String,allowed:()->Boolean):Boolean {
+        fun ready()=allowed() && !policy.calling && bluetooth.connected && bluetooth.powerOn==true &&
+            bluetooth.devices.values.any {it.paired && it.address.equals(address,true)}
+        if(preview!=null || !ready())return false
+        bt.send(24,strings=arrayOf(address),allowed=::ready)
+        return true
+    }
+    /** Bind the existing projection choice to the handed-over phone without selecting an audio source. */
+    @Synchronized fun continueProjectionForPhone(address:String):Boolean {
+        if(policy.calling || !bluetooth.linked || !bluetooth.address.equals(address,true))return false
+        sessionBluetooth=bluetooth.address;sessionUsb=usbSession();sessionMode=PhoneMode.CARPLAY;pendingPhoneChoice=false
+        prefs.edit().putString("mode:$address",PhoneMode.CARPLAY.name).apply()
+        return true
+    }
     fun phoneAction(action:PhoneAction) { if(preview!=null) { preview.phone(action); publishPreview() } else bluetooth.phone.command(action)?.let { bt.send(it.command,it.values) } }
+    fun dtmf(key:String) { bluetooth.phone.dtmf(key)?.let { btCommand(it.command,*it.values) } }
     fun discover() {
         bluetooth=bluetooth.copy(discovering=true,devices=bluetooth.devices.filterValues { it.paired }); btCommand(20,1); notifyChanged()
     }
     fun queryDevices() { btCommand(5,0) }
     fun forget(address:String) {
         btText(40,address)
-        prefs.edit().remove("mode:$address").remove("cache:$address").apply()
+        prefs.edit().remove("mode:$address").remove("cache:$address").remove("contact-book:$address").apply()
+        contactBooks.remove(address); automaticSync.forget(address)
         prefs.all.filter { it.key.startsWith("associate:") && it.value==address }.keys.forEach { prefs.edit().remove(it).apply() }
         bluetooth=bluetooth.copy(devices=bluetooth.devices-address)
         if(bluetooth.address==address) { finishSync(""); bluetooth=bluetooth.copy(contacts=emptyList(),recents=emptyList()) }
@@ -216,11 +305,21 @@ class MediaRepository private constructor(private val context:Context) {
     fun syncContacts():Boolean=beginSync(true)
     fun syncHistory():Boolean=beginSync(false)
     private fun beginSync(contacts:Boolean):Boolean {
-        if(!bluetooth.linked || bluetooth.address==null || contactSync || historySync) return false
+        if(!bluetooth.linked || bluetooth.address==null || contactSync || historySync || policy.calling || requestedBluetoothPower!=null) return false
+        val owner=bluetooth.address!!
+        automaticSync.observe(owner,true)
+        if(contacts)automaticSync.started(owner)
+        val generation=++syncGeneration
+        syncAddress=owner
         if(preview!=null) {
             contactSync=contacts; historySync=!contacts
-            bluetooth=bluetooth.copy(syncMessage=if(contacts)"Syncing contacts…" else "Syncing call history…"); notifyChanged()
-            main.postDelayed({ preview.sync(!contacts); contactSync=false; historySync=false; publishPreview() },900)
+            val message=if(contacts)"Syncing contacts…" else "Syncing call history…"
+            preview.syncMessage(message); bluetooth=bluetooth.copy(syncMessage=message); notifyChanged()
+            previewSync=Runnable {
+                if(generation!=syncGeneration || bluetooth.address!=owner || !bluetooth.linked)return@Runnable
+                preview.sync(!contacts); publishPreview(); reconcileContactBook(); saveCache()
+                finishSync(if(contacts)"Contacts synced" else "Call history synced")
+            }.also { main.postDelayed(it,900) }
             return true
         }
         contactSync=contacts; historySync=!contacts; syncAddress=bluetooth.address; wasLoading=false; historyStage=0
@@ -230,9 +329,63 @@ class MediaRepository private constructor(private val context:Context) {
         btCommand(if(contacts)26 else 35); notifyChanged(); return true
     }
     private fun finishSync(message:String) {
+        syncGeneration++; previewSync?.let { main.removeCallbacks(it) }; previewSync=null
         contactSync=false; historySync=false; syncAddress=null; wasLoading=false; main.removeCallbacks(timeout)
-        bluetooth=bluetooth.copy(syncMessage=message)
+        preview?.syncMessage(message); bluetooth=bluetooth.copy(syncMessage=message)
         notifyChanged()
+    }
+    fun contactBook(address:String?=bluetooth.address):PhoneContactBook {
+        if(address==null)return PhoneContactBook()
+        return contactBooks.getOrPut(address) {
+            runCatching {
+                val raw=prefs.getString("contact-book:$address",null)?.takeIf { it.length<=100000 } ?: return@getOrPut PhoneContactBook()
+                val json=JSONObject(raw); var book=PhoneContactBook(syncPolicy=ContactSyncPolicy.parse(json.optString("syncPolicy")))
+                val favorites=json.optJSONArray("favorites") ?: JSONArray()
+                for(i in 0 until minOf(100,favorites.length())) {
+                    val a=favorites.optJSONArray(i) ?: continue
+                    val contact=Contact(a.optString(0).take(256),a.optString(1))
+                    if(!book.favorite(contact.number))book=book.toggle(contact) ?: book
+                }
+                val slots=json.optJSONObject("speedDial") ?: JSONObject()
+                for(slot in 1..9)slots.optJSONArray(slot.toString())?.let { a -> book=book.assign(slot,Contact(a.optString(0).take(256),a.optString(1))) ?: book }
+                book
+            }.getOrDefault(PhoneContactBook())
+        }
+    }
+    private fun saveContactBook(address:String,book:PhoneContactBook) {
+        contactBooks[address]=book
+        val favorites=JSONArray(); book.favorites.forEach { favorites.put(JSONArray(listOf(it.name,it.number))) }
+        val slots=JSONObject(); book.speedDial.forEach { (slot,c) -> slots.put(slot.toString(),JSONArray(listOf(c.name,c.number))) }
+        prefs.edit().putString("contact-book:$address",JSONObject().put("favorites",favorites).put("speedDial",slots).put("syncPolicy",book.syncPolicy.name).toString()).apply()
+    }
+    private fun reconcileContactBook() {
+        val owner=bluetooth.address ?: return
+        val old=contactBook(owner); val next=old.reconcile(bluetooth.contacts)
+        if(next!=old)saveContactBook(owner,next)
+    }
+    private fun canEditBook(address:String)=bluetooth.address==address && bluetooth.linked && !policy.calling
+    fun toggleFavorite(address:String,contact:Contact):Boolean {
+        if(!canEditBook(address))return false
+        val next=contactBook(address).toggle(contact) ?: return false
+        saveContactBook(address,next); notifyChanged(); return true
+    }
+    fun assignSpeedDial(address:String,slot:Int,contact:Contact?):Boolean {
+        if(!canEditBook(address))return false
+        val next=contactBook(address).assign(slot,contact) ?: return false
+        saveContactBook(address,next); notifyChanged(); return true
+    }
+    fun contactSyncPolicy(address:String,policy:ContactSyncPolicy):Boolean {
+        if(!canEditBook(address))return false
+        saveContactBook(address,contactBook(address).copy(syncPolicy=policy)); notifyChanged(); maybeAutomaticSync(); return true
+    }
+    fun dialForPhone(address:String,number:String):Boolean {
+        if(!canEditBook(address))return false
+        val safe=PhoneContactBook.key(number) ?: return false
+        btText(7,safe); return true
+    }
+    private fun maybeAutomaticSync() {
+        automaticSync.observe(bluetooth.address,bluetooth.linked)
+        automaticSync.request(contactBook().syncPolicy,bluetooth.contacts.isNotEmpty(),syncing || requestedBluetoothPower!=null,policy.calling)?.let { beginSync(true) }
     }
     private fun saveCache() {
         val address=bluetooth.address ?: return
@@ -250,29 +403,53 @@ class MediaRepository private constructor(private val context:Context) {
         }
     }
     /** Serial access may need Android USB permission. An unknown phone is session-only. */
+    private fun usbPhone(device:android.hardware.usb.UsbDevice)=dev.crown.headunit.projection.ProjectionUsb.applePhone(device) || dev.crown.headunit.projection.AndroidAutoUsbReceiver.candidate(device)
     fun usbIdentity():String? {
-        val devices=context.getSystemService(UsbManager::class.java).deviceList.values.filter { it.vendorId==0x05ac }
+        val devices=context.getSystemService(UsbManager::class.java).deviceList.values.filter(::usbPhone)
         if(devices.size!=1) return null
         return runCatching { devices.single().serialNumber?.takeIf { it.isNotBlank() }?.let { "usb:$it" } }.getOrNull()
     }
-    private fun usbSession():String?=context.getSystemService(UsbManager::class.java).deviceList.values.singleOrNull { it.vendorId==0x05ac }?.let { "${it.deviceName}:${it.deviceId}" }
-    private fun requestUsbIdentity() {
+    private fun usbSession():String?=context.getSystemService(UsbManager::class.java).deviceList.values.singleOrNull(::usbPhone)?.let { "${it.deviceName}:${it.deviceId}" }
+    private var projectionTransitionUntil=0L
+    @Synchronized fun preserveProjectionChoice() {
+        projectionTransitionUntil=android.os.SystemClock.elapsedRealtime()+12000
+    }
+    private fun requestUsbIdentity(attempt:Long=-1) {
         val manager=context.getSystemService(UsbManager::class.java)
-        val device=manager.deviceList.values.singleOrNull { it.vendorId==0x05ac } ?: return
+        val device=manager.deviceList.values.singleOrNull(::usbPhone) ?: return
         if(!manager.hasPermission(device) && permissionSession!=usbSession()) {
             permissionSession=usbSession()
-            val permission=PendingIntent.getBroadcast(context,23,Intent("dev.crown.headunit.USB_IDENTITY").setPackage(context.packageName),PendingIntent.FLAG_UPDATE_CURRENT or (if(Build.VERSION.SDK_INT>=31)PendingIntent.FLAG_MUTABLE else 0))
+            val permission=PendingIntent.getBroadcast(context,23,Intent("dev.crown.headunit.USB_IDENTITY").setPackage(context.packageName).putExtra("projectionAttempt",attempt),PendingIntent.FLAG_UPDATE_CURRENT or (if(Build.VERSION.SDK_INT>=31)PendingIntent.FLAG_MUTABLE else 0))
             runCatching { manager.requestPermission(device,permission) }
         }
     }
+    fun requestProjectionUsbAccess(attempt:Long) { main.post { permissionSession=null; requestUsbIdentity(attempt) } }
     @Synchronized fun chosenMode():PhoneMode? {
         if(preview!=null) return sessionMode ?: if(bluetooth.linked)PhoneMode.BLUETOOTH else null
+        val projection=dev.crown.headunit.projection.ProjectionService.instance?.snapshot
+        // A newly attached USB phone cannot change the active wireless session's choice.
+        // Explicit Bluetooth selection sets sessionMode first and still cancels that session.
+        if(projection?.connected==true && projection.transport.wireless && sessionMode!=PhoneMode.BLUETOOTH)return PhoneMode.CARPLAY
         val usb=usbIdentity(); val session=usbSession()
+        if(session==null && sessionMode!=null) {
+            val address=bluetooth.address
+            if(sessionBluetooth!=null && address!=sessionBluetooth) {
+                sessionMode=null; sessionBluetooth=null; pendingPhoneChoice=false
+            } else if(sessionBluetooth==null && address!=null) {
+                sessionBluetooth=address
+                prefs.edit().putString("mode:$address",sessionMode!!.name).apply()
+            }
+        }
+        if(sessionMode==PhoneMode.CARPLAY && android.os.SystemClock.elapsedRealtime()<projectionTransitionUntil) {
+            sessionUsb=session
+            if(usb!=null)prefs.edit().putString("mode:$usb",PhoneMode.CARPLAY.name).apply()
+            return sessionMode
+        }
         if(session!=sessionUsb) {
             if(pendingPhoneChoice && session!=null) {
                 pendingPhoneChoice=false; sessionUsb=session
                 if(usb!=null && sessionMode!=null) prefs.edit().putString("mode:$usb",sessionMode!!.name).apply()
-            } else { sessionMode=null; sessionUsb=session; pendingPhoneChoice=false }
+            } else { sessionMode=null; sessionUsb=session; sessionBluetooth=null; pendingPhoneChoice=false }
         }
         if(usb==null && session!=null && (sessionMode!=null || prefs.all.keys.any { it.startsWith("mode:usb:") })) main.post { requestUsbIdentity() }
         if(sessionMode!=null) return sessionMode
@@ -291,7 +468,7 @@ class MediaRepository private constructor(private val context:Context) {
             val selected=select(if(mode==PhoneMode.CARPLAY)AudioSource.CARPLAY else AudioSource.BLUETOOTH)
             publishPreview(); return selected
         }
-        sessionUsb=usbSession(); sessionMode=mode; pendingPhoneChoice=sessionUsb==null
+        sessionUsb=usbSession(); sessionBluetooth=bluetooth.address; sessionMode=mode; pendingPhoneChoice=sessionUsb==null
         val usb=usbIdentity(); val address=bluetooth.address
         val key=if(mode==PhoneMode.BLUETOOTH) address else usb ?: address
         if(key!=null) prefs.edit().putString("mode:$key",mode.name).apply()
@@ -302,14 +479,21 @@ class MediaRepository private constructor(private val context:Context) {
         requestUsbIdentity()
         val selected=select(if(mode==PhoneMode.CARPLAY) AudioSource.CARPLAY else AudioSource.BLUETOOTH)
         if(mode==PhoneMode.BLUETOOTH) dev.crown.headunit.projection.ProjectionService.instance?.stopSession()
-        else dev.crown.headunit.projection.ProjectionService.start(context)
+        else dev.crown.headunit.projection.ProjectionService.start(context,resume=true)
         return selected
+    }
+    /** Restore routing after exhausted recovery; never request music playback. */
+    fun restoreProjectionRouting() {
+        if(policy.selected==AudioSource.CARPLAY && !policy.calling) {
+            policy.select(AudioSource.BLUETOOTH)
+            systemCommand(0,AudioSource.BLUETOOTH.fytId); notifyChanged()
+        } else policy.selected?.let { systemCommand(0,it.fytId) }
     }
     fun mayStartProjection()=chosenMode()==PhoneMode.CARPLAY && !policy.calling
     fun projectionSelected()=policy.projectionMayTakeAudio() && chosenMode()==PhoneMode.CARPLAY
     fun phoneLabel():String=when {
         preview?.projectionConnected==true -> if(preview.scenario==EmulatorMedia.Scenario.ANDROID_AUTO)"Android Auto" else "CarPlay"
-        dev.crown.headunit.projection.ProjectionService.instance?.nativeState==4 && chosenMode()==PhoneMode.CARPLAY -> "CarPlay"
+        dev.crown.headunit.projection.ProjectionService.instance?.nativeState==4 && chosenMode()==PhoneMode.CARPLAY -> dev.crown.headunit.projection.ProjectionService.instance!!.phoneName
         bluetooth.musicConnected || bluetooth.linked -> "Bluetooth audio"
         else -> "Link Phone"
     }

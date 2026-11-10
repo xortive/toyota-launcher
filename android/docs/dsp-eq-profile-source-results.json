@@ -1,0 +1,149 @@
+{
+  "scope": "Static matching saved Java sources for captured artifacts; no hardware I2C, acoustics or physical persistence is claimed.",
+  "ms_apk_sha256": "b9cb43d1d34b7255b723947ffec4798822388873e03d6b697a82e38919eb0f00",
+  "eq_apk_sha256": "e87ab059bf571fce26085d5e9fb8700de788238023b321dcf8fdc58df3edebfe",
+  "source_sha256": {
+    "ms:w0/g.java": "6a1e673a475258c215815e4dfc44cd1552b010ac7189022d2120425dafb101a4",
+    "ms:w0/i.java": "511a376fa2aec1749eded92edde1ebddf6981f22167bbfd5f5eb08d254fade7d",
+    "ms:w0/h.java": "fbf43e93cf63054343388ffdb4ffc844cb6a32e8578657268fb96535248b8bea",
+    "ms:module/sound/AudioDevice.java": "3d472b3ac849429b646ecb9ce126827d5cdd1b34d9994b27ba1fa9fc895359c8",
+    "ms:module/sound/DU561.java": "43c59352c6a8da49f70aa7c3fa4849be1ac561f07884f2d07b15116f85a0e498",
+    "ms:module/sound/C7738.java": "333c6e4085856907e01e2bb453efea97e418ac70d399ddf97537a10db3e74c5f",
+    "eq:com/syu/eq/activity/MainActivity.java": "4aa6d3ae1afda84fec5f4f6c2f520649c743425917645c396e364c459949f46a",
+    "eq:com/syu/eq/sound/QLayoutAKM.java": "95ac217ff62f6abc5d832e381487f09111402a50870b22dafa427d35519d8e21",
+    "eq:com/syu/eq/sound/SoundFragmentD561.java": "ec8de12eaa4005cf6fc0696677a0fec7ca800a92c4e8dcc2ab096a90553edcc9",
+    "eq:com/syu/eq/sound/SoundFragment7738.java": "1a17a40785e8e8c0d082c9837cbf0adda76d9360d5dd1ce4dccd7893568b7067",
+    "ms:module/sound/C32107S.java": "27e8ab5c47f1c592a0166d675fc3ff2ecf5752c5c9929510cb302487ac43f7cf",
+    "eq:com/syu/eq/highpass/HighPassFragmentD561.java": "eede65e671a6fd0a5ab05cb4447732107b05833d06c71a258ad17834e8f45eb3",
+    "eq:com/syu/eq/highpass/HighPassFragment7738.java": "5570a79e1eb13906f1bb40691c25138bd0cd1ed78aacc551964b428a5dd961d5",
+    "eq:com/syu/eq/dynamicbass/DynamicBassFragmentD561.java": "29bd0166f287928db8d44f0c66aaaa3a3b5806c1ce4622542dad1d4f11d586e1",
+    "eq:com/syu/eq/dynamicbass/DynamicBassFragment7738.java": "c5c6bec4c79a35757e36f1753097bcf331ef3df89ef8773292f991e652c7ea24",
+    "ms:module/sound/C7738FC.java": "288618ba4eaf94ef32c13b8c9d9858eca27caeecaf1c686abe840d9a977ec519",
+    "ms:module/sound/DU561NEW.java": "9dd1aed0d17c87f6bf8421bec96a2e5fccb3463f45536e0bfa5be673715263e7",
+    "ms:module/sound/DU561NEW2.java": "f6c1355950e5b7e53c72597924c22de6480b670736f9d5c0e0c7cdf3c9f8f835",
+    "ms:module/sound/C7739.java": "12f9f7fc1bc56ca9d41289bd329ee0c2b98b79b2f4ab3fe63b947715102c7093",
+    "ms:module/sound/C7738NOR7870.java": "a9178e24c6525965f5da9ee061d781a10f2aa06fc0949e10b4af3c7ca75b2e67",
+    "ms:module/sound/C7738NOR7870TDM.java": "6a3c9c59b2d3efd9d70f56fb160e689fe23db37270ca9dfcd69a20d0209583b6",
+    "eq:com/syu/eq/surround/SurroundSoundFragment7738.java": "cb8b09f63f02f5128ccf4b6cb8add20fb5d7deb84b3d0424754e6cfbb99c982f"
+  },
+  "observations": [
+    {
+      "source": "MS w0/g.java:780\u2013835",
+      "finding": "Profile 11 selects C7604; 12 DU561; 13 C7738. Other family variants have distinct IDs and are not enabled by name similarity."
+    },
+    {
+      "source": "MS DU561.java:178\u2013209; C7738.java:800\u20131042",
+      "finding": "Both constructors use 36 bands and three EQ parameters per band, with the recovered 20\u201320000 Hz center table and default Q 40."
+    },
+    {
+      "source": "MS w0/i.java:288\u2013305; w0/h.java:40\u201345,250\u2013268; AudioDevice.java:660\u2013670,1070\u20131083",
+      "finding": "Frequency command 15 reaches AudioDevice.M; Q command 16 reaches the coalesced Q setter, which subtracts the internal offset before P and reports public Q on callback 20."
+    },
+    {
+      "source": "MS DU561.java:627\u2013717,940\u2013962; C7738.java:2070\u20132162,3242\u20133255",
+      "finding": "Frequency passes as Hz; Q converts raw tenths to the hardware/coefficient path. Native writes and public feedback remain in the retained service."
+    },
+    {
+      "source": "EQ QLayoutAKM.java:99\u2013107,145\u2013180; SoundFragmentD561.java:485\u2013492; SoundFragment7738.java:519\u2013525",
+      "finding": "The effective public Q range is 7\u201380, displayed as 0.7\u20138.0. DU561 GUI progress 0\u201373 adds 7; C7738 GUI sends 7\u201380 directly. Crown sends the public value without a second offset."
+    },
+    {
+      "source": "MS w0/i.java:494\u2013520; AudioDevice.java:825\u2013836,958\u20131019; DU561.java:478\u2013491; C7738.java:1846\u20131859",
+      "finding": "Command 73 saves/selects the current frequency/gain/Q array. Reset 24 [1] routes to per-chip H(1), deletes EQ custom stores/mode/type, clears custom slots through D, reloads defaults and selects Standard; other reset groups differ by chip."
+    },
+    {
+      "source": "EQ SoundFragmentD561.java:111\u2013125,451\u2013456; SoundFragment7738.java:112\u2013125,481\u2013485",
+      "finding": "Both retained factory pages use save command 73 and EQ-only reset 24 [1]. Capability flags continue to gate exposed saved slots."
+    },
+    {
+      "source": "MS w0/g.java:810\u2013814; module/sound/C32107S.java:517",
+      "finding": "Profile 10 selects C32107S, which sets the global EQ gain maximum to 20. Crown uses 0\u201320 gain writes and midpoint 10; this does not enable untraced advanced controls."
+    },
+    {
+      "source": "EQ highpass/HighPassFragmentD561.java:56\u201368,144; HighPassFragment7738.java:50\u201386,144; MS w0/i.java:546\u2013549; DU561.java:500\u2013515,1027\u20131033,1133\u20131187; C7738.java:1890\u20131906,2884\u20132938,3319\u20133334; AudioDevice.java:1423\u20131462",
+      "finding": "Filter command 29 dispatches h0 and reports callback 31. DU561 factory exposes front HPF 65552 (20\u2013250 Hz) and LPF 65568 (30\u2013200 in hundreds of Hz); C7738 also exposes rear 131088/131104. Reset 24 [5] clears filter stores/types and restores 20/200 Full sentinels without deleting EQ stores. Other effects remain separately gated."
+    },
+    {
+      "source": "MS DU561.java:601\u2013613,642\u2013653; C7738.java:2085\u20132098,2408\u20132424",
+      "finding": "The high-pass 20 Hz sentinel disables the retained filter; low-pass >=20000 Hz disables it. This corroborates Full labels, but is static coefficient/register-path evidence rather than acoustic execution."
+    },
+    {
+      "source": "EQ HighPassFragmentD561.java:150\u2013180,185\u2013205; HighPassFragment7738.java:194\u2013220,228\u2013260; APK resources 0x7f0e00a1\u2013a3; MS DU561.java:309\u2013343,811\u2013814; C7738.java:1382\u20131420,3330\u20133333",
+      "finding": "Implemented filter-type controls: command/callback 56 uses face 0 for low-pass and 16 for high-pass, with allowed IDs 0/2/3; both chips store and replay independent type state and rebuild existing filters. Captured resources label 0 Butterworth, 2 Bessel and 3 Nink. The third label is retained-source text, not proof of a standard mathematical filter identity. Crown now observes/replays callback 56 and dispatches only supported reported type selections; hardware delivery remains unverified."
+    },
+    {
+      "source": "MS w0/i.java:416\u2013420; DU561.java:288\u2013343; C7738.java:1339\u20131420; EQ highpass/HighPassFragmentD561.java:150\u2013205; HighPassFragment7738.java:194\u2013260",
+      "finding": "Module-4 default dispatch forwards command 56 to AudioDevice.E. DU561/C7738 validate type 0/2/3, retain LP face 0 and HP face 16 independently, rebuild the existing cutoffs, and emit callback 56. Type writes do not delete EQ custom stores; filter reset restores both types to 0."
+    },
+    {
+      "source": "MS w0/i.java:528\u2013545; DU561.java:347\u2013398,433\u2013474; EQ dynamicbass/DynamicBassFragmentD561.java:179,209,218\u2013223",
+      "finding": "DU561 exposes only front bass. Command 28 is direct Hz 30\u2013300, with 30 bypassing its frequency processing; command 27 stores 0\u201312 but G1 multiplies by three and caps the applied register at 30, so Crown limits writes/display to applied steps 0\u201310 while retaining raw feedback. Command 26 G0 toggles the processing flag and reports scalar callback 28."
+    },
+    {
+      "source": "MS C7738.java:1052,1426\u20131469,1495\u20131535; EQ dynamicbass/DynamicBassFragment7738.java:197\u2013233",
+      "finding": "C7738 uses front/rear bass faces 65536/131072, gains 0\u201312 and frequency indices 0\u20137 for [20,68,86,108,134,172,214,260]. Index 0 bypasses the boost. Crown excludes index 8 despite the saved service clamp accepting the table length."
+    },
+    {
+      "source": "MS DU561.java:516\u2013535; C7738.java:1880\u20131891; AudioDevice.java:879\u2013882; w0/g.java:1321\u20131336",
+      "finding": "Bass reset 24 [4] keeps EQ stores. C7738 resets both bass pairs only. DU561 also disables bass/stereo/spatial, reloads configured ro.fyt.subwoof (falling back to e.W0) and resets subwoofer cutoff to raw 200. Crown describes these related effects in confirmation; its synthetic preview leaves the configured subwoofer level unknown."
+    },
+    {
+      "source": "MS DU561.java:288\u2013305,670\u2013686,737\u2013745,1041\u20131061,849\u2013851; AudioDevice.java:1360\u20131363; EQ dynamicbass/DynamicBassFragmentD561.java:167,201",
+      "finding": "DU561 command/callback 64 is stereo widening, not the C7604 delay-enable capability. DU561 e1 writes the ST widener register via R1 and reports 64. Command/callback 65 is a 0\u201310 spatial intensity; d2 clamps and stores SOUND_3D, and N1 maps it to its own register with zero bypass. Crown exposes both only with valid observed DU561 state; group-4 reset turns both off."
+    },
+    {
+      "source": "EQ DynamicBassFragmentD561.java:261\u2013277; DynamicBassFragment7738.java:128\u2013153,296\u2013346; MS DU561.java:229,748\u2013755,1101\u20131112,1270; C7738.java:1077\u20131078,2803\u20132829,2862\u20132879",
+      "finding": "Cutoff command 25/callback 27 carries face/value pairs. The modern DU561 factory path sends face 0 with 20\u2013250 and Hz labels; native f1 stores raw cutoff and S1 writes it unchanged (clamped to 250). The older DU561 selector also sends raw 0\u201311 with a threshold-label table; that legacy mapping is unresolved and Crown does not invent a Full/Hz interpretation for it. C7738 factory labels face 0 high-pass (20\u2013250 Hz) and 256 low-pass (20\u2013200 Hz); both reach g2 as raw frequencies, without the speaker-low-pass \u00d7100 conversion. The saved C7738 coefficient dispatcher f.a is not decompiled, so complete coefficient semantics/acoustics are not claimed."
+    },
+    {
+      "source": "MS w0/i.java:240\u2013245,466\u2013471; w0/g.java:1035\u20131071; AudioDevice.java:1399\u20131402; EQ DynamicBassFragmentD561.java:65\u201370,240; DynamicBassFragment7738.java:95\u2013102,276",
+      "finding": "Global amp command 7 delegates to MCU controls 86/87 and observes callback 13. It is independent of DSP chip selection. Command 36 reaches g1, which stores SUBWOOFON and reports callback 38; captured chip-11/13 overrides only delegate to that stored path. Crown replaces its misleading output toggle with confirmed callback-13 Amplifier output and rejects command 36 through this API. MCU/physical amp response remains unverified."
+    },
+    {
+      "source": "MS AudioDevice.java:1391\u20131395",
+      "finding": "Callback 27 is overloaded: scalar 0/1 reports HIGH_FREQ_LIMITE, while two-value face/value reports carry subwoofer cutoffs. Crown ignores the separate scalar flag for the cutoff model, so that valid event cannot erase or masquerade as cutoff feedback."
+    },
+    {
+      "source": "MS w0/g.java:822\u2013824; C7738FC.java:940\u2013941,1260\u20131267,1388,1403\u20131411,2292\u20132305,2350\u20132364,3123\u20133133; AudioDevice.java:660\u2013670,1070\u20131083; w0/e.java:238",
+      "finding": "Profile 14 selects C7738FC with 36\u00d73 EQ state. Its M/P paths retain frequency and raw Q, and m2 passes Q/10 to J1. The 21-entry gain table has neutral index 10; Crown now uses maximum 20 and exposes the existing operating Q range 7\u201380 only on confirmed parameters. The generic frequency-choice table is separate from its Standard default centers."
+    },
+    {
+      "source": "MS C7738FC.java:1265\u20131267,1403\u20131411,2073\u20132087; AudioDevice.java:825\u2013836,1006\u20131019; w0/i.java:494\u2013520",
+      "finding": "C7738FC Standard uses its own 36-center table and Q 50. Save 73 retains EQ; reset 24 [1] deletes custom/mode/type stores, clears slots through D, restores defaults and selects Standard. Other FC effect/reset groups remain separately unsupported until traced."
+    },
+    {
+      "source": "MS h/a.java:1230; AOSP android-10.0.0_r1 core/java/android/widget/SpellChecker.java",
+      "source_url": "https://android.googlesource.com/platform/frameworks/base/+/android-10.0.0_r1/core/java/android/widget/SpellChecker.java",
+      "source_sha256": "320b10912c9a73fca7202d64e948583cf9d9bae347db1042c871d8b3fcb1ca8e",
+      "finding": "Resolved symbolic constants in the saved FC Standard table: Theme_findOnPagePreviousDrawable is 270; SpellChecker.WORD_ITERATOR_INTERVAL is 7\u00d750=350. These are decompiler constant aliases, not EQ resource or text semantics."
+    },
+    {
+      "source": "MS w0/g.java:836\u2013840; DU561NEW.java:262\u2013263,292,333\u2013344,745\u2013758,820\u2013833,1170\u20131190; DU561NEW2.java:260\u2013261,289,328\u2013339,701\u2013714,776\u2013789,1101\u20131125",
+      "finding": "Profiles 17/18 select separate DU561NEW/NEW2 implementations with 36\u00d73 EQ, gain maximum 20, neutral 10 and Q 40 defaults. P dispatches b2, which writes Q\u00d71024/10 and gain into DSP registers. Crown now exposes confirmed Q in its existing operating range 7\u201380 and uses gain 0\u201320."
+    },
+    {
+      "source": "MS DU561NEW.java:745\u2013758,1170\u20131190; DU561NEW2.java:701\u2013714,1101\u20131125; AudioDevice.java:991\u20131004",
+      "finding": "The captured M frequency setter changes stored/reported frequency and calls b2. b2 and full-array c2 never use its frequency argument for a DSP write; inherited M reports callback 18 and autosaves only. Applied frequency editing is not established by this trace. Crown excludes command 15/frequency choices on profiles 17/18 and presents Q-only band details instead of turning an echo into an acoustic-effect claim."
+    },
+    {
+      "source": "MS DU561NEW.java:588\u2013599; DU561NEW2.java:560\u2013571; AudioDevice.java:825\u2013836,1006\u20131019",
+      "finding": "Both newer DU implementations retain native save 73 and EQ-only reset 24 [1], deleting custom/mode/type stores and reloading the neutral 36-band defaults. Other resets/effects remain separately gated; physical persistence/acoustics are not claimed."
+    },
+    {
+      "source": "MS w0/g.java:833\u2013835; C7739.java:937\u2013938,1268,1274\u20131275,1395,2060\u20132074,2241\u20132251,2294\u20132307,2402\u20132415,3342\u20133351",
+      "finding": "Profile 16 selects C7739 with 36\u00d73 EQ. M/P reach l2, which supplies frequency, Q/10 and a 21-entry gain table to I1 coefficient writes. Standard uses the FC-like center table but Q 47; neutral gain is 10. Save 73 is retained through AudioDevice, and H(1) clears EQ stores/slots and restores Standard. Crown exposes confirmed EQ parameters with its existing Q operating range, maximum gain 20 and profile-specific defaults; other C7739 effects and actual acoustic behavior remain unverified."
+    },
+    {
+      "source": "MS w0/g.java:825\u2013832; C7738NOR7870.java:1234,1240,1362,2045\u20132059,2244\u20132264,2295\u20132309,2376,3330\u20133339; C7738NOR7870TDM.java:931\u2013932,1274,1280,1401,2061\u20132075,2256\u20132268,2297\u20132309,2355\u20132367,3328\u20133339",
+      "finding": "Profile 15 selects NOR7870 unless both sys.lsec.tdm and sys.lsec.tdm_record are true, then selects TDM. Both use 36\u00d73 EQ, a 21-entry gain table, Q/10, identical Standard centers and Q 32. M/P\u2192l2\u2192J1 use frequency and Q in coefficient writes; both H(1) clear EQ stores/slots and restore Standard. The normal/TDM gain paths apply different corrections (including \u00d71.5), so Crown represents public FYT gain steps rather than claiming acoustic dB equivalence. Other variant-specific effects and physical acceptance remain unverified."
+    },
+    {
+      "source": "MS AudioDevice.java:571\u2013592,991\u20131004,1006\u20131021,1040\u20131051,1206\u20131209,1572\u20131573",
+      "finding": "Callback 74 reports N (multi-custom) and 72 reports M (pending EQ changes). M0/save 73 performs work only if N implies M; single-custom saves ignore M. Custom edits autosave the current native slot, while single-custom edits to a factory preset save/select slot 0. Crown now separates recall slots from eligible save slots, gates multi-custom saves on M==1 at UI and queued dispatch, preserves recall when M is missing, and models immediate synthetic autosave without claiming the factory 300 ms persistence timing."
+    },
+    {
+      "source": "EQ SurroundSoundFragment7738.java:199\u2013221,387\u2013481,553\u2013607,664\u2013675; MS C7738.java:1219\u20131246,1863\u20131878,2941\u20132968,3031\u20133089,3150\u20133156; AudioDevice.java:1554\u20131555",
+      "finding": "C7738 timing uses command 32/callback 34 for four individual speakers plus front/rear group faces 65536/131072. Its applied delay register path scales raw\u00d7384/100; the factory GUI labels raw\u00d78/100 ms (nominal 0\u20138 ms). Command 30/callback 32 controls surround processing through m1/h2, separate from C7604 callback 64. Group-3 reset writes channel defaults 25/12/12/0 and group zeros, clears saved surround/stereo/level/mode settings and reports sound-field coordinate defaults 25/25, without invoking a runtime on/off setter. Crown preserves current runtime enable state in preview/confirmation; physical timing, sound-field coefficient behavior and reboot persistence remain unverified."
+    }
+  ]
+}

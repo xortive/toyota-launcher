@@ -4,7 +4,8 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 
-class SettingsLevelBar(context:Context,private val fonts:CrownFonts,private val minimum:Int,private val maximum:Int,private val label:(Int)->String):DesignView(context,300f,72f) {
+class SettingsLevelBar(context:Context,private val fonts:CrownFonts,private val minimum:Int,private var maximum:Int,private val label:(Int)->String):DesignView(context,300f,72f) {
+    fun upperBound(value:Int) { require(value>minimum);maximum=value;invalidate() }
     var value:Int?=null
         set(v) { field=v; contentDescription=v?.let(label) ?: "Unavailable"; invalidate() }
     override fun onDraw(canvas:Canvas) {

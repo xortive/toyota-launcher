@@ -1,0 +1,127 @@
+{
+  "scope": "Static saved-source investigation and local policy/scheduling tests; not physical playback acceptance",
+  "symptom": {
+    "displayedVolumeChanged": false,
+    "duringSameSong": true,
+    "obviousPromptOrCall": false,
+    "direction": "CarPlay was quieter until a sudden increase"
+  },
+  "source_hashes": [
+    {
+      "path": "/Users/malonso/Library/CrownAndroid/headunit/ms-installed-src/sources/s0/i.java",
+      "sha256": "bd23a363e8ac5939e12d7ab44b3595986484228f5dee10f4cb6a5e1380f674f3"
+    },
+    {
+      "path": "/Users/malonso/Library/CrownAndroid/headunit/ms-installed-src/sources/e/f.java",
+      "sha256": "37c3b9e918c9fd31d4e51bf1a670dd37facee7c34d058e49ae8b63923357622e"
+    },
+    {
+      "path": "/Users/malonso/Library/CrownAndroid/headunit/ms-installed-src/sources/m1/j0.java",
+      "sha256": "d19557b55f12bc8163a5cc7b06ad25918d3efafd3af3bb69550dc327a1b8c1db"
+    },
+    {
+      "path": "/tmp/InstalledAudioDevice.java",
+      "sha256": "943599bb682c2923c6484706a87fdff9102023f13aa29bbb4e212c789cfc7ce6"
+    },
+    {
+      "path": "/tmp/crown-oem-events/sources/f/e.java",
+      "sha256": "f1fcaffac610850313a53df31e8ccbd212a610d8b0faf3ae1c5118ef16d3e861"
+    },
+    {
+      "path": "/tmp/crown-oem-events/sources/com/syu/carlink/a.java",
+      "sha256": "f8d60763786dae34e762d3c31adb14cc33536ccd03cdcfa469082377cb538ea7"
+    }
+  ],
+  "confirmed_contracts": [
+    "MS s0/i.java:1163-1173 forwards 156 to e/f.l and 157 to e/f.j; query 111 at2336-2338 returns w0/e.Q0.",
+    "e/f.java:441-468 sets explicit navigation/voice counters to60 on commands157/156. Timer b.run at96-166 decrements counters and recalculates mixer on expiry. Its registration uses m1/j0.f14278j.",
+    "m1/j0.java:231-234 defines f14278j as a1000ms timer. The explicit lease therefore expires after about60 timer ticks without renewal; other navigation/voice owners can hold it longer.",
+    "InstalledAudioDevice.java:1209-1278 observes Q0 and calls b0 in modes8/9/10 when navigation is active. The readable b0 method at1613-1619 applies mix level L/20 if mixing J is enabled, or zero otherwise. S() is a show-bad-code reconstruction with warnings; do not treat all branches as runtime-confirmed.",
+    "Captured CarLink f/e.java:270-310 distinguishes native mixing states0/1 from playback2048/2049. com/syu/carlink/a.java:35-50 issues157 based on media state; blindly removing157 from music would depart from the traced factory route."
+  ],
+  "finding": "Crown incorrectly treated AudioState2049 as navigation-on and2048 as navigation-off. Factory f.e routes those to LiveDataA/playback handling (observerN selector0), while0/1 routes to LiveDatay/mixer handling (observerH selector10). A1->2049->0 sequence therefore left phantom navigation active in Crown and prevented the normal3s route release.",
+  "change": "Removed2048/2049 from audio-route/focus state changes. Kept them in recovered firmware playback status. Route157 uses actual0/1 native mixing callbacks, including callback-driven repeat-on and rearmed3s native-off grace. Removed the experimental periodic refresh and its probe; retained read-only audio diagnostics and persistent full music focus.",
+  "limitations": [
+    "The source transition bug is proven statically and reproduced locally; the actual input sequence on the user headunit remains unobserved.",
+    "The backend60s expiry exists but is not itself proof of a missing heartbeat. The periodic-refresh experiment was withdrawn.",
+    "Older Crown playback2049 could enable the headunit navigation-mixing setting if it had been reportedoff. The current setting/original value is unknown; do not blindly restore it.",
+    "Exact native0/1 cadence and physical acoustic result still need headunit/iPhone acceptance."
+  ],
+  "diagnostics": "CrownProjection now also records read-only module0 callback111 navigation-active feedback and module4 reported volume/mix enable/music mix/prompt mix values; no phone/message identifiers. Passive Android VOLUME_CHANGED_ACTION stream0/1/3 observations now record before/after indices and reported headunit volume. Broadcasts are diagnostics only, not commands or trusted applied-state feedback.",
+  "followup_source_hashes": [
+    {
+      "path": "/tmp/crown-carplay-observer.smali",
+      "sha256": "724084a7b4d6fe212135c070f342b45a7c6d8f2765248d2a764d94d3c8447a22"
+    },
+    {
+      "path": "/tmp/crown-carplay-aux-focus.smali",
+      "sha256": "02e6205e5e5175a4de36937bd6f03657b347a72fca074713a89c713ebf68e7ef"
+    },
+    {
+      "path": "/tmp/crown-native-audio-mix.smali",
+      "sha256": "973585dfbd62896b30b3d4f97656c754de3988b32c5a800381aaf6ac2dd1d3f4"
+    },
+    {
+      "path": "/Users/malonso/Library/CrownAndroid/headunit/ms-installed-src/sources/a/d.java",
+      "sha256": "64e000206e3301b8165356429b8ad1acb994946aa411c504d0ad9f7c33794c93"
+    },
+    {
+      "path": "/Users/malonso/Library/CrownAndroid/headunit/ms-installed-src/sources/base/a.java",
+      "sha256": "9b3a58f7191d1e4dbc243fb17c067aa8c5958a0c1b066c30517ce656c97b9876"
+    },
+    {
+      "path": "/Users/malonso/Library/CrownAndroid/headunit/ms-installed-src/sources/android/media/AudioManager.java",
+      "sha256": "a519f9d9526247f37499ea01a091b013b3635bfb885f22b3163a2b7b6a67f06d"
+    },
+    {
+      "path": "/Users/malonso/Library/CrownAndroid/headunit/ms-installed-src/sources/android/media/AudioService.java",
+      "sha256": "9495694fe0cb90d387d51fc2ad6bbbecbc3e2e70108a273e24474c2ca0a8e64b"
+    },
+    {
+      "path": "/tmp/crown-carplay-native-listener.smali",
+      "sha256": "1ad3ba69a4c950e8ee11f76cf5d9bf8f6292fd2261c3e0f9dcd00a06a98546ee"
+    }
+  ],
+  "followup_method": "Android SDK apkanalyzer dex code, using exact class/method selectors c.e onChanged(Ljava/lang/Object;)V, f.a onAudioFocusChange(I)V, and module.sound.AudioDevice S()V on the captured original APKs. No OEM code was executed.",
+  "bytecode_findings": [
+    "MS AudioDevice.S bytecode confirms modes8/9/10 all select pswitch_270. It calls v1, conditionally b0 when Q0 is active, then moves the resulting value to v4. The final common branch passes v4 to a.d.p.",
+    "a/d.java:155-161 shows v1/a.d.q is the configured Android STREAM_MUSIC maximum; a.d.p at147-152 writes that stream through base.a.f. base/a.java:61-69 invokes AudioManager.setStreamVolume. Thus the mixer explicitly changes Android music-stream volume independently of the displayed FYT master value.",
+    "The CarLink observer H is c.e with selector10, whose default onChanged branch requests legacy STREAM_SYSTEM(1)/GAIN_TRANSIENT_MAY_DUCK(3) and posts runnableI immediately on true, after3000ms on false. I sends157 using the latest native media-audio flag. Crown auxiliary focus and157 behavior match those compiled branches.",
+    "f.a.onAudioFocusChange is return-void; the factory auxiliary listener does not explicitly alter gain or implement custom ducking. Full music focus is a separate f.c.m STREAM_MUSIC(3)/GAIN(1) request.",
+    "Factory native media0/1 updates LiveData and can repost157 on repeated reports. Crown previously coalesced repeated route state, so those reports could not renew the native timer. Actual native report cadence on this unit remains unknown.",
+    "Correction: c.e constructor selector10 is H (native y), not the separate A playback observer N selector0. A is also written by metadata playback1/2. Their separate field/observer paths must not be collapsed into navigation flags."
+  ],
+  "remaining_causality_checks": [
+    "Measure whether the increase is roughly60seconds after a route157-on or Android stream-volume reduction.",
+    "Record actual Android music-stream volume changes versus headunit volume, actual navigation-active feedback111, mix gain15, focus changes and native audio flags.",
+    "Determine whether persistent initial attenuation is expected for this headunit configuration or whether another stream/focus/native route is involved. No blanket mix disabling or stream-volume forcing was added."
+  ],
+  "followup_debug_apk_sha256": "8a83645362e2782f6910337452ca29e45b696a04bc194886ec132392a26c6539",
+  "followup_validation": "431 JVM tests and debug/release/lint pass; real production dispatcher/Handler state probe passes. New source and regression reports supersede the timer-refresh experiment.",
+  "superseded_interpretation": {
+    "finding": "Crown coalesced submitted mixer commands as permanent latches, despite the captured native60-second lease. The timeout can remove attenuation without changing master-volume feedback. This fits the reported quiet-to-louder pattern but remains a hypothesis for the real symptom.",
+    "change": "Renew active owned156/157 routes every20seconds; do not renew157 during release grace,159 calls, unknown/disabled capability, stopped media without guidance, or retired ownership. Keep original mix levels and master-volume commands unchanged.",
+    "reason": "Tracing the listener through its exact observer identified a more fundamental playback/mixer transition error. Periodic refresh was withdrawn."
+  },
+  "corrected_transition_trace": [
+    {
+      "native_input": 1,
+      "factory": "f.e onTransact -> e.b.y=true -> CarLinkService.H=c.e selector10 -> SYSTEM/MAY_DUCK and runnableI at0ms ->157[1]",
+      "crown": "Native mixing-on, selection-gated157[1]."
+    },
+    {
+      "native_input": 2049,
+      "factory": "f.e onTransact -> e.b.A=true unless B alreadytrue -> CarLinkService.N=c.e selector0 -> sys.carlink.7731_cp_media=true and guarded service.f status/source handling; no direct157 or guidance-focus request.",
+      "crown_before": "Incorrect navigation-on, independent157/focus state; could enable navigation mixing via module4command9 if currentlyoff.",
+      "crown_after": "Playback status only; no mixer/focus transition."
+    },
+    {
+      "native_input": 0,
+      "factory": "y=false -> H removes/reposts runnableI after3000ms; it rereads currenty before sending157[0].",
+      "crown_before": "Media off but phantom navigation from2049 kept route157on.",
+      "crown_after": "Native mixing off with3s grace;2049 cannot cancel or hold the release."
+    }
+  ],
+  "current_emulator_report": "android/docs/carplay-audio-state-emulator-results.json",
+  "additional_command_audit": "android/docs/carplay-command-audit-results.json"
+}

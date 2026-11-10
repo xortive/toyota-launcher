@@ -60,7 +60,7 @@ class ClimateStripView(context:Context,act:(VehicleAction)->Unit,menu:()->Unit,p
         val modes=listOf(Airflow.FACE to R.drawable.climate_face,Airflow.FACE_FEET to R.drawable.climate_face_feet,Airflow.FEET to R.drawable.climate_feet,Airflow.FEET_WINDSHIELD to R.drawable.climate_feet_defrost)
         modes.forEachIndexed { index,entry ->
             val b=button("",24+index*124,96,104,64,entry.second,description="Airflow ${entry.first.name.lowercase().replace('_',' ')}") { act(VehicleAction.SelectAirflow(entry.first)) }
-            renderers.add { s,_,writable -> b.selectedState=s.airflow==entry.first; b.actionAvailable=writable }
+            renderers.add { s,_,writable -> b.airflowFeedback(s,entry.first); b.actionAvailable=writable }
         }
         if(alwaysExpanded) place(object:DesignView(context,116f,72f) {
             override fun onDraw(canvas:Canvas) { start(canvas); icon(canvas,R.drawable.climate_fan,34f,8f,48,CrownPalette.cream); canvas.restore() }

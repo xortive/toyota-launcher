@@ -1,0 +1,9 @@
+{
+  "requestId": "ab55e43f-886a-4feb-bbfd-37e116e41e7b",
+  "scope": "Real Handler and Toolkit worker/Parcel; synthetic popup timing, no actual OEM window or audio",
+  "boundedUiOnlyDismissals": true,
+  "queuedCommandRetiredOnDisable": true,
+  "noRetryAfterStockDismissal": true,
+  "success": true,
+  "debug_apk_sha256": "46e61e9545a4d915c41bffa9faa2fc753f9bd85655ba18fd9f705ff4d7a6423b"
+}

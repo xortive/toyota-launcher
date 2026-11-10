@@ -37,8 +37,9 @@ object FytCommands {
                 val temp=if(action.passenger) state.passenger else state.driver
                 if(temp==Temperature.Unknown || (temp==Temperature.Low && action.delta<0) || (temp==Temperature.High && action.delta>0)) null
                 else {
-                    val left=action.passenger != reverseSides
-                    key(if(left) { if(action.delta<0) 2 else 3 } else { if(action.delta<0) 4 else 5 })
+                    // FYT zone 1 is the driver/master zone, on the right in this car.
+                    val driver=action.passenger == reverseSides
+                    key(if(driver) { if(action.delta<0) 2 else 3 } else { if(action.delta<0) 4 else 5 })
                 }
             }
             is VehicleAction.FanStep -> {

@@ -27,8 +27,9 @@ class VolumeOsdView(context:Context,private val step:(Boolean)->Unit,private val
     }
     fun update(next:HeadunitState) {
         state=next; value.value=next.volume?.toString() ?: "—"
+        contentDescription=next.knownVolumeMaximum?.let { "Volume range 0 to $it" } ?: "Volume range not reported"
         mute.selectedState=next.muted==true; mute.actionAvailable=next.muted!=null && next.connected
-        minus.actionAvailable=next.connected && (next.volume ?: 0)>0; plus.actionAvailable=next.connected && (next.volume ?: 36)<36
+        minus.actionAvailable=next.volumeStepAllowed(false); plus.actionAvailable=next.volumeStepAllowed(true)
         invalidate()
     }
     private fun place(view:View,x:Int,y:Int,w:Int,h:Int) { placements.add(Placement(view,x,y,w,h)); addView(view) }
@@ -43,9 +44,15 @@ class VolumeOsdView(context:Context,private val step:(Boolean)->Unit,private val
         canvas.save(); canvas.scale(scale,scale)
         paint.color=CrownPalette.shadow; canvas.drawRect(0f,0f,1008f,136f,paint)
         paint.color=CrownPalette.background; canvas.drawRect(0f,0f,1000f,128f,paint)
-        repeat(36) { i ->
+        val maximum=state.knownVolumeMaximum
+        if(maximum==null) {
+            paint.typeface=fonts.light; paint.textSize=22f; paint.textAlign=Paint.Align.CENTER; paint.color=CrownPalette.cream
+            canvas.drawText("Range not reported",508f,78f,paint)
+        }
+        repeat(maximum ?: 0) { i ->
             paint.color=if(state.muted!=true && i<(state.volume ?: 0))CrownPalette.yellow else CrownPalette.shadow
-            canvas.drawRect(328f+i*10f,43f,334f+i*10f,95f,paint)
+            val spacing=360f/maximum!!
+            canvas.drawRect(328f+i*spacing,43f,328f+i*spacing+spacing*.6f,95f,paint)
         }
         canvas.restore()
     }

@@ -1,0 +1,32 @@
+{
+  "requestId": "cbb4c27d1ef44053887c58b1c717768a",
+  "metadataBridge": true,
+  "keyEventLinkage": true,
+  "mediaFocusGatePreservesGuidance": true,
+  "discoveryVersionVerified": true,
+  "wirelessDiscovery": true,
+  "wifiEndpointRegistered": true,
+  "nativeTcpBytes": 10,
+  "decoderRendered": true,
+  "hiddenVideoAck": true,
+  "surfaceRecreatedRendered": true,
+  "closedVideoAck": true,
+  "normalVideoLifecycleNoFailure": true,
+  "decoderFailureReported": true,
+  "decoderFailureReason": "Android Auto video first rendered frame timed out",
+  "success": true,
+  "receiver": "installed CarLink Java/JNI",
+  "codedWidth": 1280,
+  "codedHeight": 720,
+  "heightMargin": 88,
+  "phoneConnected": false,
+  "nativeStartup": true,
+  "events": [
+    "Android Auto receiver configured with headunit driver side and persistent climate controls",
+    "Android Auto decoder format: {crop-right=1279, max-height=240, sar-width=1, color-format=2130708361, mime=video/raw, color-standard=1, color-transfer=3, sar-height=1, crop-bottom=719, max-width=320, crop-left=0, width=1280, color-range=2, crop-top=0, rotation-degrees=0, height=720}",
+    "Android Auto first video frame rendered",
+    "Android Auto decoder format: {crop-right=1279, max-height=240, sar-width=1, color-format=2130708361, mime=video/raw, color-standard=1, color-transfer=3, sar-height=1, crop-bottom=719, max-width=320, crop-left=0, width=1280, color-range=2, crop-top=0, rotation-degrees=0, height=720}",
+    "Android Auto first video frame rendered"
+  ],
+  "debug_apk_sha256": "4e54bfacb8c6ea592cb79b8e2ca820f2e1c6cfa29ad3cc6829759ad1cb78adbe"
+}

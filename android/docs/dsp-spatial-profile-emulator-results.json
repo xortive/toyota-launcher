@@ -1,0 +1,21 @@
+{
+  "scope": "Synthetic DSP repository/UI plus real Binder Parcel and worker predicates; no hardware coefficients or acoustic/wake acceptance",
+  "filterUnitsAndBassIndexBounds": true,
+  "sourceTrimUsesCoefficientLimitWithoutLosingReport": true,
+  "independentEnablesAndNoopExcluded": true,
+  "groupDefaultsPreserveSavedEq": true,
+  "malformedFieldRetiresControlAndWholeReset": true,
+  "exactEffectAndDelayParcelFraming": true,
+  "queuedDelayRejectedAfterDisableFeedback": true,
+  "du561C7738FiltersAndResetPreserveSavedEq": true,
+  "filterTypeSelectionsAndDefaultsPreserveCutoffsAndSavedEq": true,
+  "profileBassUnitsLimitsAndResetKeepSavedEq": true,
+  "queuedFilterTypeRejectedAfterInvalidFeedback": true,
+  "du561StereoSpatialAndQueuedInvalidFeedbackGuard": true,
+  "success": true,
+  "du561StereoSpatialLevelsResetAndProfileGatesUi": true,
+  "du561SpatialOnlyUi": true,
+  "debug_apk_sha256": "62a16fcd8ded23579e71b1a9248edcdab376141eadc7d2b605bc45c58b5ce0e7",
+  "emulator_gpu": "SDK SwiftShader/ANGLE",
+  "verification_continuation": "Completed reset-Off and missing/other-profile checks after one failed ADB swipe; original preceding toggle/8-to-10/bounds checks passed. Emulator and Crown were confirmed live; neither was restarted for that input error."
+}

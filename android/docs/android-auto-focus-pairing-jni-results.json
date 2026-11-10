@@ -1,0 +1,34 @@
+{
+  "requestId": "0893b8577dda4aa78dc5b294e6c5ad18",
+  "metadataBridge": true,
+  "keyEventLinkage": true,
+  "supportedRealSensors": [
+    1,
+    10,
+    21
+  ],
+  "gpsSensorJniLinkage": true,
+  "mediaFocusGatePreservesGuidance": true,
+  "navigationFocusStateAndInvalidRequest": true,
+  "callPriorityAndGuidanceRecovery": true,
+  "liveCallSupplierAndMicrophoneGate": true,
+  "pairingSetupNoticeAndLiveLinkClear": true,
+  "microphonePauseKeepsReusableThread": true,
+  "discoveryVersionVerified": true,
+  "wirelessDiscovery": true,
+  "wifiEndpointRegistered": true,
+  "nativeTcpBytes": 124,
+  "success": true,
+  "receiver": "captured CarLink Java/JNI (emulator override)",
+  "codedWidth": 1280,
+  "codedHeight": 720,
+  "heightMargin": 88,
+  "phoneConnected": false,
+  "nativeStartup": true,
+  "events": [
+    "Android Auto receiver configured with headunit driver side and persistent climate controls",
+    "Android Auto navigation focus request unsupported"
+  ],
+  "launcher_apk_sha256": "0dabf161f2e4316316b99283588e2b047e1da7e5e77f15495e1aa25cc5ccd721",
+  "factory_apk_sha256": "65c970a06013ec5515b4361116c16f0759b7f32bb8ac9e5669d3b11c2a94570e"
+}

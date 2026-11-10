@@ -1,6 +1,23 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
     <application>
+        <activity android:name=".CarplayMetadataProbeActivity" android:exported="true" android:permission="android.permission.DUMP" android:screenOrientation="landscape" />
+        <activity android:name=".CarplayAudioStateProbeActivity" android:exported="true" android:permission="android.permission.DUMP" android:screenOrientation="landscape" />
+        <activity android:name=".VolumeDismissalProbeActivity" android:exported="true" android:permission="android.permission.DUMP" android:screenOrientation="landscape" />
+        <activity android:name=".RadioRdsProbeActivity" android:exported="true" android:permission="android.permission.DUMP" android:screenOrientation="landscape" />
+        <activity android:name=".DspEffectsProbeActivity" android:exported="true" android:permission="android.permission.DUMP" android:screenOrientation="landscape" />
+        <activity android:name=".DspEqProbeActivity" android:exported="true" android:permission="android.permission.DUMP" android:screenOrientation="landscape" />
+        <activity android:name=".RadioRecoveryProbeActivity" android:exported="true" android:permission="android.permission.DUMP" android:screenOrientation="landscape" />
+        <activity android:name=".AutoGpsProbeActivity" android:exported="true" android:permission="android.permission.DUMP" android:screenOrientation="landscape" />
+        <activity android:name=".PhoneContactProbeActivity" android:exported="true" android:permission="android.permission.DUMP" android:screenOrientation="landscape" />
+        <activity android:name=".BluetoothMediaProbeActivity" android:exported="true" android:permission="android.permission.DUMP" android:screenOrientation="landscape" />
+        <activity android:name=".VolumeCapabilityProbeActivity" android:exported="true" android:permission="android.permission.DUMP" android:screenOrientation="landscape" />
+        <activity android:name=".AirflowProbeActivity" android:exported="true" android:permission="android.permission.DUMP" android:screenOrientation="landscape" />
+        <activity android:name=".MultiCallProbeActivity" android:exported="true" android:permission="android.permission.DUMP" android:screenOrientation="landscape" />
+        <activity android:name=".VideoRecoveryProbeActivity" android:exported="true" android:permission="android.permission.DUMP" />
+        <activity android:name=".ProjectionCoordinatorProbeActivity" android:exported="true" android:permission="android.permission.DUMP" />
+        <activity android:name=".ProjectionHotspotProbeActivity" android:exported="true" android:permission="android.permission.DUMP" />
+        <activity android:name=".AndroidAutoProbeActivity" android:exported="true" android:permission="android.permission.DUMP" android:screenOrientation="landscape" />
         <activity android:name=".HeadunitProbeActivity" android:exported="true" android:permission="android.permission.DUMP" android:screenOrientation="landscape" />
         <activity android:name=".ProjectionSessionProbeActivity" android:exported="true" android:permission="android.permission.DUMP" android:screenOrientation="landscape" />
         <activity android:name=".ProjectionProbeActivity" android:exported="true" android:permission="android.permission.DUMP" android:screenOrientation="landscape" />

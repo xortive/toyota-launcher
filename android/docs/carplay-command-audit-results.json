@@ -1,0 +1,96 @@
+{
+  "scope": "Focused static factory-to-Crown audit of CarPlay audio/status, call/voice notifications and native button payloads; not exhaustive APK parity or physical behavior acceptance",
+  "artifacts": [
+    {
+      "path": "/tmp/crown-carlink-installed.apk",
+      "sha256": "65c970a06013ec5515b4361116c16f0759b7f32bb8ac9e5669d3b11c2a94570e"
+    },
+    {
+      "path": "/tmp/crown-carplay-native-listener.smali",
+      "sha256": "1ad3ba69a4c950e8ee11f76cf5d9bf8f6292fd2261c3e0f9dcd00a06a98546ee"
+    },
+    {
+      "path": "/tmp/crown-carplay-observer.smali",
+      "sha256": "724084a7b4d6fe212135c070f342b45a7c6d8f2765248d2a764d94d3c8447a22"
+    },
+    {
+      "path": "/tmp/crown-carplay-key-dispatch.smali",
+      "sha256": "affb0cd3f6b39dbf41977a8b67647d5f19504a0a2a7b68cb254a2d23c7433bbc"
+    },
+    {
+      "path": "/tmp/crown-oem-events/sources/f/c.java",
+      "sha256": "0055242edac16503fa705cc4a551eb13c9aa2d8c9315e46899859d1fbd7164a8"
+    },
+    {
+      "path": "/tmp/crown-oem-events/sources/c/x.java",
+      "sha256": "70ac23f1efc97480f28e568a058f48de308cbc120dc301aa54fcf745480e5dfd"
+    }
+  ],
+  "confirmed_errors": [
+    {
+      "item": "AudioState2048/2049 mixer classification",
+      "status": "Fixed at431-test checkpoint",
+      "factory": "0/1 -> native audio mixer observer;2048/2049 -> playback observer.",
+      "crown_before": "2049 held false navigation state and could enable module4navigation mixing."
+    },
+    {
+      "item": "Now Playing ready ownership",
+      "status": "Fixed in this continuation",
+      "factory": "Notification113 kind2 sets LiveDataB=true. Native110 high playback flags2048/2049 are then ignored; metadata playback writesA. B resets on disconnect.",
+      "crown_before": "NowPlayingReady was ignored, permitting native high flags to overwrite newer metadata status.",
+      "physical_impact": "Playback/shared status can be wrong. No established causal link to the reported audible symptom."
+    },
+    {
+      "item": "Whole raw audio value comparison for status",
+      "status": "Fixed by reusing CarplayAudioState decoding",
+      "factory": "Dispatch useslow12bits, but active istrue only for exact raw2049.",
+      "crown_before": "Firmware property usedmasked2049 as always active."
+    }
+  ],
+  "checked_matching": [
+    {
+      "item": "Call notification107",
+      "evidence": "f.e forwards raw to c.x selector1; values>0 mean active, detailed1/2 retained and others0. Crown Call.active and command170 mapping match."
+    },
+    {
+      "item": "Voice notification108",
+      "evidence": "f.e forwards raw to c.x default; true only ifraw==1. Crown matches."
+    },
+    {
+      "item": "Next/previous/play/pause/toggle",
+      "evidence": "f.c.a compiled dispatch4097/4098/4102/4103/4104 sends207[4/5/1/2/3]. Crown matches."
+    },
+    {
+      "item": "Accept/hang-up and contextual keys",
+      "evidence": "f.c.g sends208[1]->[0] for accept; active-call hang-up208[3]->[0]. f.c.a contextual4108-4111 matches Crown branches."
+    },
+    {
+      "item": "Siri",
+      "evidence": "f.c.q sends205[1 if voice active else0]; Crown matches. Factoryshow-delay800ms and CrownshowProjectionschedule agree; physical UI stillunverified."
+    },
+    {
+      "item": "Rotary,select,home",
+      "evidence": "f.c.a arrays203[3,-1],203[3,1],203[2,1]->[2,0],203[0,1]->[0,0] match Crown."
+    },
+    {
+      "item": "Native Bluetooth open/close/cut and hotspot values",
+      "evidence": "f.e AT#SP/SH/CD emits event4 actions11/12/14; bundle WifiApCtl1/0 emits16/17. Crown typed mappings match."
+    }
+  ],
+  "remaining_scope": [
+    "Actual native event cadence and audible result need physical logs.",
+    "This continuation does not establish every start/teardown, Wi-Fi/Bluetooth backend or FYT/DSP command across profiles. DSP remains paused.",
+    "Some source-preserving UI/source behaviors intentionally differ from factory takeover; do not classify those preferences as wrong payloads."
+  ],
+  "validation": {
+    "unitTests": 434,
+    "failures": 0,
+    "debugReleaseBuilds": "pass",
+    "lintDebug": "pass",
+    "realBinderMetadataOwnership": "pass",
+    "realHandlerMixingTransitions": "pass",
+    "debug_apk_sha256": "8a83645362e2782f6910337452ca29e45b696a04bc194886ec132392a26c6539",
+    "emulator_report": "android/docs/carplay-audio-state-emulator-results.json",
+    "physicalAcceptance": false
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "scope": "Synthetic DSP repository/UI plus real Binder Parcel and worker predicates; no hardware coefficients or acoustic/wake acceptance",
+  "filterUnitsAndBassIndexBounds": true,
+  "sourceTrimUsesCoefficientLimitWithoutLosingReport": true,
+  "independentEnablesAndNoopExcluded": true,
+  "groupDefaultsPreserveSavedEq": true,
+  "malformedFieldRetiresControlAndWholeReset": true,
+  "exactEffectAndDelayParcelFraming": true,
+  "queuedDelayRejectedAfterDisableFeedback": true,
+  "du561C7738FiltersAndResetPreserveSavedEq": true,
+  "filterTypeSelectionsAndDefaultsPreserveCutoffsAndSavedEq": true,
+  "queuedFilterTypeRejectedAfterInvalidFeedback": true,
+  "success": true,
+  "chip12FilterTypeSelectionsResetAndStaleUi": true,
+  "chip12FiltersAndResetUi": true,
+  "chip13FilterTypeSelectionsResetAndStaleUi": true,
+  "chip13FiltersAndResetUi": true,
+  "debug_apk_sha256": "d8444bf654eac7ecda43f7009151973cdb2c2c7c17d4d647411ceb26a74c89b8",
+  "profileFiltersOnlyUi": true
+}

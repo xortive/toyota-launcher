@@ -5,3 +5,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "toyota-launcher"
 include(":app")
+include(":auto-contract", ":auto-bridge")

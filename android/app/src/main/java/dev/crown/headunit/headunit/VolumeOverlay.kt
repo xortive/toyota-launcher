@@ -15,7 +15,12 @@ class VolumeOverlay(private val context:Context) {
     private val hardware=HeadunitRepository.get(context)
     private val window=context.getSystemService(WindowManager::class.java)
     private val detector=VolumeChanges()
-    private var attached=false
+    @Volatile private var attached=false
+    @Volatile private var closed=false
+    private val dismissalHandler=Handler(Looper.getMainLooper())
+    private val dismissal=StockVolumeDismissal({ delay,action -> dismissalHandler.postDelayed({ action() },delay) },
+        { dismissalHandler.removeCallbacksAndMessages(null) },{ attached && !closed && hardware.sound.connected && allowed() },
+        { hardware.sound.values[25]==1 },hardware::hideStockVolume)
     private var baseline=false
     private var connected=false
     private val view=VolumeOsdView(context,{ hardware.volumeStep(it); show() },{hardware.mute();show()})
@@ -31,12 +36,15 @@ class VolumeOverlay(private val context:Context) {
     }
     private val event:(Int)->Unit={ code ->
         // OEM emits 25=1 before showing its popup. Hide is UI-only, with no volume/mute write.
-        if(code==25 && baseline && hardware.sound.values[25]==1 && allowed())show()
+        if(code==25) {
+            if(hardware.sound.values[25]==0)dismissal.cancel()
+            else if(baseline && hardware.sound.values[25]==1 && allowed())show()
+        }
     }
     init { hardware.observe(observer); hardware.observeEvents(event) }
     private fun allowed()=enabled(context) && Settings.canDrawOverlays(context)
     private fun show() {
-        if(!allowed() || hardware.sound.volume==null)return
+        if(closed || !allowed() || hardware.sound.volume==null)return
         view.update(hardware.sound)
         if(!attached) {
             val width=(context.resources.displayMetrics.widthPixels*1008f/1280f).toInt()
@@ -47,12 +55,12 @@ class VolumeOverlay(private val context:Context) {
             try { window.addView(view,params); attached=true }
             catch(e:RuntimeException) { android.util.Log.e("CrownVolume","Cannot display volume popup",e); return }
         }
-        hardware.hideStockVolume()
+        dismissal.show()
         main.removeCallbacks(hide); main.postDelayed(hide,3000)
     }
     fun refresh() { if(!allowed())dismiss() }
-    private fun dismiss() { main.removeCallbacks(hide); if(attached) { window.removeView(view); attached=false } }
-    fun close() { main.removeCallbacksAndMessages(null); dismiss(); hardware.unobserve(observer); hardware.unobserveEvents(event) }
+    private fun dismiss() { dismissal.cancel(); main.removeCallbacks(hide); if(attached) { attached=false; window.removeView(view) } }
+    fun close() { closed=true; main.removeCallbacksAndMessages(null); dismiss(); hardware.unobserve(observer); hardware.unobserveEvents(event) }
     companion object {
         fun enabled(context:Context)=context.getSharedPreferences("headunit",Context.MODE_PRIVATE).getBoolean("volume-popup",true)
         fun setEnabled(context:Context,value:Boolean) {

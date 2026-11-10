@@ -1,0 +1,10 @@
+{
+  "success": true,
+  "scope": "Synthetic native-format Binder frames parsed by production listener, delivered on live service worker via a debug-only reflection fixture, and rendered by actual Now Playing observers; no iPhone/native delivery, artwork file or receiver-epoch acceptance claimed",
+  "debug_apk_sha256": "df0b33930c824177a3d15ba6169bdbcfa16c94f40c3a9502f63ae548d3abf13e",
+  "fullMetadataRendered": true,
+  "partialUpdatePreservesOtherFields": true,
+  "playbackUpdatesButton": true,
+  "clearRetiresDisplayedMetadata": true,
+  "cannedPreviewBypassed": true
+}

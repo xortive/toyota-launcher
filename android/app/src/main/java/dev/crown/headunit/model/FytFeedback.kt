@@ -25,8 +25,8 @@ class FytFeedback(var unit: TemperatureUnit = TemperatureUnit.CELSIUS, var rever
             19 -> state.copy(face = flag(v))
             20 -> state.copy(feet = flag(v))
             21 -> state.copy(fan = v.takeIf { it in 0..7 })
-            27 -> if (reverseSides) state.copy(driver = temperature(v)) else state.copy(passenger = temperature(v))
-            28 -> if (reverseSides) state.copy(passenger = temperature(v)) else state.copy(driver = temperature(v))
+            27 -> if (reverseSides) state.copy(passenger = temperature(v)) else state.copy(driver = temperature(v))
+            28 -> if (reverseSides) state.copy(driver = temperature(v)) else state.copy(passenger = temperature(v))
             138 -> state.copy(asl = when (v) { 1 -> false; 8 -> true; else -> null })
             1000 -> state.copy(profileId = v.takeIf { it > 0 })
             else -> {

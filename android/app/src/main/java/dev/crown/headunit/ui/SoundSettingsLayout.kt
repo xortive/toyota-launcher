@@ -11,7 +11,8 @@ import android.widget.HorizontalScrollView
 data class SoundTone(val id:Int,val label:String,val minimum:Int,val maximum:Int,val neutral:Int,val value:Int?)
 class SoundSettingsLayout(private val context:Context,private val surface:CrownSurface,private val fonts:CrownFonts,
     reset:()->Unit,private val setTone:(Int,Int)->Unit,private val setField:(Int,Int)->Unit,
-    private val showTones:Boolean=true,private val showField:Boolean=true) {
+    private val showTones:Boolean=true,private val showField:Boolean=true,
+    resetLabel:String="Reset",resetDescription:String="Reset tone and center sound field") {
     private val bank=ToneBank(context,fonts,setTone,if(showField)552 else 1148)
     private val field=FieldGraph(context)
     private var balance:Int?=null
@@ -22,7 +23,7 @@ class SoundSettingsLayout(private val context:Context,private val surface:CrownS
         val b=CrownButton(context,fonts,w,h,label,description=description).apply { textSizeOverride=37.8f }
         surface.place(b,x,y,w+8,h+8); b.setOnClickListener { click() }; return b
     }
-    private val resetButton=button("Reset",66,184,200,56,description="Reset tone and center sound field",click=reset)
+    private val resetButton=button(resetLabel,66,184,200,56,description=resetDescription,click=reset)
     private val fieldOffset=if(showTones) 0 else -304
     private val front=button("FRONT",856+fieldOffset,188,178,64) { step(0,-1) }
     private val rear=button("REAR",856+fieldOffset,508,178,64) { step(0,1) }

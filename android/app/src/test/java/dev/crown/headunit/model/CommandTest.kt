@@ -6,15 +6,29 @@ import org.junit.Test
 class CommandTest {
     private val isState=VehicleState.demo().copy(profileId=3080631)
     @Test fun temperatureCommandsPairPressReleaseAndRespectRhd() {
-        val left=FytCommands.action(isState,VehicleAction.TemperatureStep(true,1),false)!!
-        assertEquals(0,left.command)
-        assertArrayEquals(intArrayOf(3,1),left.values)
-        assertArrayEquals(intArrayOf(3,0),left.release)
-        val right=FytCommands.action(isState,VehicleAction.TemperatureStep(false,-1),false)!!
-        assertArrayEquals(intArrayOf(4,1),right.values)
-        val reversed=FytCommands.action(isState,VehicleAction.TemperatureStep(true,1),true)!!
-        assertArrayEquals(intArrayOf(5,1),reversed.values)
+        val cases=listOf(
+            Triple(false,false,2 to 3), Triple(false,true,4 to 5),
+            Triple(true,false,4 to 5), Triple(true,true,2 to 3)
+        )
+        for ((reverse,passenger,keys) in cases) {
+            for ((delta,key) in listOf(-1 to keys.first,1 to keys.second)) {
+                val command=FytCommands.action(isState,VehicleAction.TemperatureStep(passenger,delta),reverse)!!
+                assertEquals(0,command.command)
+                assertArrayEquals(intArrayOf(key,1),command.values)
+                assertArrayEquals(intArrayOf(key,0),command.release)
+            }
+        }
         assertNull(FytCommands.action(isState.copy(passenger=Temperature.Low),VehicleAction.TemperatureStep(true,-1),false))
+        assertNull(FytCommands.action(isState.copy(driver=Temperature.High),VehicleAction.TemperatureStep(false,1),false))
+    }
+    @Test fun dualUsesVehicleToggleWithUnequalSetpoints() {
+        val state=isState.copy(driver=Temperature.Numeric(235),passenger=Temperature.Numeric(205))
+        for (dual in listOf(false,true)) {
+            val command=FytCommands.action(state.copy(dual=dual),VehicleAction.Toggle(ToggleControl.DUAL),false)!!
+            assertEquals(0,command.command)
+            assertArrayEquals(intArrayOf(16,1),command.values)
+            assertArrayEquals(intArrayOf(16,0),command.release)
+        }
     }
     @Test fun directModeIsOnlySentThroughTheAlphardDriver() {
         val action=VehicleAction.SelectAirflow(Airflow.FACE)

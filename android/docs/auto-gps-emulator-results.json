@@ -1,0 +1,18 @@
+{
+  "scope": "Actual emulator GPS registration and synthetic listener callbacks; no physical fixes or phone delivery",
+  "supportedSensors": [
+    1,
+    10,
+    21
+  ],
+  "foregroundTypeAndOwnerLease": true,
+  "platformRegistered": true,
+  "copiedFixAndInvalidOptionalFieldsRemoved": true,
+  "staleFixRejected": true,
+  "oldRegistrationQueueRejected": true,
+  "closedQueueRejected": true,
+  "listenersAndReceiverRemoved": true,
+  "deniedPermissionDoesNotRegisterOrAdvertiseGps": true,
+  "success": true,
+  "debug_apk_sha256": "360c3f26323f110f87e36e75bd249314047b32ad4de608addaf65af9b92260fe"
+}

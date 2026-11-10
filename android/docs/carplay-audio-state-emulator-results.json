@@ -1,0 +1,29 @@
+{
+  "requestId": "23e6a86d88944bb084e0a7195c9c5fb1",
+  "scope": "Production CarPlay state dispatcher and real Android Handler/clock, synthetic readable mixer properties and emulator media; no native phone delivery or audible acceptance",
+  "readyMetadataOwnershipThroughRealBinderFrames": true,
+  "playbackOnDoesNotEnableMixing": true,
+  "playbackOnCannotHoldStoppedAudioBeyondGrace": true,
+  "playbackOffDoesNotStopNativeAudio": true,
+  "nativeAudioOffReleasesWithRealTimer": true,
+  "success": true,
+  "events": [
+    "audio signals media=false selected=true guidance=false voice=false call=false",
+    "CarPlay playback status active=true; no mixer transition",
+    "FYT projection audio route=157 active=true",
+    "audio signals media=true selected=true guidance=false voice=false call=false",
+    "FYT projection audio route=157 active=true",
+    "CarPlay playback status active=true; no mixer transition",
+    "audio signals media=false selected=true guidance=false voice=false call=false",
+    "CarPlay playback status active=true; no mixer transition",
+    "FYT projection audio route=157 active=false",
+    "audio signals media=false selected=true guidance=false voice=false call=false",
+    "FYT projection audio route=157 active=true",
+    "audio signals media=true selected=true guidance=false voice=false call=false",
+    "CarPlay playback status active=false; no mixer transition",
+    "audio signals media=false selected=true guidance=false voice=false call=false",
+    "FYT projection audio route=157 active=false",
+    "audio signals media=false selected=true guidance=false voice=false call=false"
+  ],
+  "debug_apk_sha256": "8a83645362e2782f6910337452ca29e45b696a04bc194886ec132392a26c6539"
+}

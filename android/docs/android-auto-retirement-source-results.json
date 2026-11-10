@@ -1,0 +1,27 @@
+{
+  "scope": "Static saved Java source for the captured CarLink artifact; no actual stuck native thread is injected.",
+  "factory_apk_sha256": "65c970a06013ec5515b4361116c16f0759b7f32bb8ac9e5669d3b11c2a94570e",
+  "sources": {
+    "InputOutputThreads.java": "d91fbb645fc6b15b096e179c92dc6e9a42ebd117c6a5fc6b1701bdfb9da405f7",
+    "GalReceiver.java": "cfc7483f8acd207c07a43fbaa64f4b1b6dbd550e430f7b9c36492b199e5d36f2"
+  },
+  "observations": [
+    {
+      "source": "InputOutputThreads.java:214\u2013230",
+      "finding": "The watchdog interrupts threads after 2500ms, waits at most another 250ms and can notify termination even if the stop latch has not reached zero."
+    },
+    {
+      "source": "InputOutputThreads.java:234\u2013249",
+      "finding": "Actual I/O thread finally blocks decrement mStopProgress; thread state TERMINATED additionally establishes completion of that finally block."
+    },
+    {
+      "source": "GalReceiver.java:323\u2013326",
+      "finding": "Destroy tears down car services and native receiver; it performs no visible Java I/O-thread join."
+    },
+    {
+      "source": "InputOutputThreads.java:280\u2013298",
+      "finding": "MD_BYEBYE flushes before transport stop; HU_BYEBYE stops first. Crown ordinary retirement still uses HU_BYEBYE; user transfer and its response flush remain open."
+    }
+  ],
+  "production_change": "Inspect captured private fields without modifying them. Require actual thread termination, zero stop latch and a set termination-notified flag before destroy. Unknown or timeout retains process ownership and blocks replacement."
+}

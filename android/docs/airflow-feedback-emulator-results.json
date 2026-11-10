@@ -1,0 +1,30 @@
+{
+  "scope": "Actual emulator climate strip/popup with synthetic feedback; no CAN execution",
+  "debug_apk_sha256": "460422f4d301e23add83589dc1c6caceae643181029bfd2f5f4a885be12c1671",
+  "stages": [
+    {
+      "confirmed": "FACE",
+      "changing": true,
+      "both_views_confirmed": true,
+      "request_distinct": true
+    },
+    {
+      "confirmed": "FACE_FEET",
+      "changing": true,
+      "both_views_confirmed": true,
+      "request_distinct": true
+    },
+    {
+      "confirmed": "FEET",
+      "changing": true,
+      "both_views_confirmed": true,
+      "request_distinct": true
+    },
+    {
+      "confirmed": "FEET_WINDSHIELD",
+      "changing": false,
+      "both_views_confirmed": true,
+      "request_distinct": true
+    }
+  ]
+}

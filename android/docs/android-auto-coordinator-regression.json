@@ -1,0 +1,20 @@
+{
+  "requestId": "d237bc4136744b4e968c34105cd392cd",
+  "metadataBridge": true,
+  "keyEventLinkage": true,
+  "mediaFocusGatePreservesGuidance": true,
+  "discoveryVersionVerified": true,
+  "wirelessDiscovery": true,
+  "wifiEndpointRegistered": true,
+  "nativeTcpBytes": 20,
+  "success": true,
+  "receiver": "installed CarLink Java/JNI",
+  "codedWidth": 1280,
+  "codedHeight": 720,
+  "heightMargin": 88,
+  "phoneConnected": false,
+  "nativeStartup": true,
+  "events": [
+    "Android Auto receiver configured with headunit driver side and persistent climate controls"
+  ]
+}

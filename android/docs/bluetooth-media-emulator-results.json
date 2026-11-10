@@ -1,0 +1,15 @@
+{
+  "scope": "Synthetic Bluetooth callbacks and actual emulator page; no physical BT/phone/audio validation",
+  "debug_apk_sha256": "0d02431a6209a86680519dea65195ea6b0c0c95d93a00381059e8718b2927922",
+  "milliseconds_display": true,
+  "progress_display": true,
+  "codec_and_assistant_feedback": true,
+  "local_bitmap_rendered": true,
+  "same_path_bitmap_refreshed": true,
+  "new_track_clears_timing_and_cover": true,
+  "invalid_feedback_fallback": true,
+  "oversize_image_rejected": true,
+  "unknown_codec_numeric": true,
+  "disconnect_and_late_metadata_retired": true,
+  "projection_page_after_loader_close": true
+}

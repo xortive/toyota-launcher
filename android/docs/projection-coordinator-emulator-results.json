@@ -1,0 +1,122 @@
+{
+  "scope": "Debug emulator UI, Binder framing and capability rejection; no phone or privileged AP success claimed",
+  "binder_and_setup": {
+    "tetherCallbackLinkage": true,
+    "binder109": true,
+    "native105Actions": true,
+    "nativeDiagnosticsRedacted": true,
+    "phoneCapabilityParcel": true,
+    "callStateParcel": true,
+    "hotspotBundle": true,
+    "bluetoothWritePayload": true,
+    "bluetoothControl": true,
+    "returnHome": true,
+    "nowPlayingBundle": true,
+    "nowPlayingReady": true,
+    "nativeCommandOrder": true,
+    "driverSideParcel": true,
+    "bluetoothStateParcel": true,
+    "bluetoothDataParcel": true,
+    "brandingParcel": true,
+    "wiredPreflightParcel": true,
+    "wiredPreflightFallback": true,
+    "bluetoothBootstrapReplay": true,
+    "privilegedAccess": false,
+    "setupFailure": "Provision Crown with privileged NETWORK_STACK access and hidden SoftAP/tethering APIs",
+    "wifiUnchanged": true,
+    "provisioning_receiver_rejected_cleanly": true
+  },
+  "phases": [
+    {
+      "phase": "IDLE",
+      "status": "LINK PHONE. Connect your phone to begin",
+      "climate_present": true,
+      "retry": false
+    },
+    {
+      "phase": "PREPARING_RECEIVER",
+      "status": "CONNECTING. Preparing phone receiver",
+      "climate_present": true,
+      "retry": false
+    },
+    {
+      "phase": "WAITING_FOR_PHONE",
+      "status": "WAITING FOR PHONE. Waiting for your phone",
+      "climate_present": true,
+      "retry": false
+    },
+    {
+      "phase": "PREPARING_WIFI",
+      "status": "CONNECTING. Preparing projection Wi-Fi",
+      "climate_present": true,
+      "retry": false
+    },
+    {
+      "phase": "NEGOTIATING",
+      "status": "CONNECTING. Connecting to your phone",
+      "climate_present": true,
+      "retry": false
+    },
+    {
+      "phase": "CONNECTED",
+      "status": null,
+      "climate_present": true,
+      "retry": false
+    },
+    {
+      "phase": "STOPPING",
+      "status": "DISCONNECTING. Disconnecting phone",
+      "climate_present": true,
+      "retry": false
+    },
+    {
+      "phase": "RETRYING",
+      "status": "RETRYING. Retrying phone connection",
+      "climate_present": true,
+      "retry": false
+    },
+    {
+      "phase": "FAILED",
+      "status": "CONNECTION FAILED. negotiating: Phone did not respond",
+      "climate_present": true,
+      "retry": true
+    }
+  ],
+  "retry_immediate": true,
+  "climate_interactive": true,
+  "phone_feedback": [
+    {
+      "state": -2,
+      "advisory_visible": true,
+      "negotiation_unchanged": true,
+      "climate_present": true
+    },
+    {
+      "state": -1,
+      "advisory_visible": true,
+      "negotiation_unchanged": true,
+      "climate_present": true
+    },
+    {
+      "state": 0,
+      "advisory_visible": true,
+      "negotiation_unchanged": true,
+      "climate_present": true
+    },
+    {
+      "state": 1,
+      "advisory_visible": false,
+      "negotiation_unchanged": true,
+      "climate_present": true
+    }
+  ],
+  "now_playing": {
+    "metadata_fields": true,
+    "play_pause": true,
+    "open_projection": true,
+    "native_return_home": true,
+    "home_tile": true,
+    "empty_metadata": true,
+    "climate_present": true
+  }
+}

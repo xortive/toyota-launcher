@@ -1,0 +1,19 @@
+{
+  "scope": "Synthetic repository EQ/save/reset state and real Binder Parcel/replay scheduling; no DSP hardware or acoustic/persistence acceptance",
+  "savedPresetRecallsFrequencyGainAndQ": true,
+  "flattenPreservesParametersAndCustomAutosave": true,
+  "fullResetErasesSavedEq": true,
+  "multiCustomRequiresConfirmedCapability": true,
+  "changedChipRetiresParametersAndControls": true,
+  "du561AndC7738ParameterEditingAndStorageGates": true,
+  "c7738FcParameterSaveRecallAndResetDefaults": true,
+  "profileReplayUsesRegisteredStateAndFreshCallbacks": true,
+  "exactDspCommandParcelFraming": true,
+  "retiredModuleCannotReplayOldParameters": true,
+  "success": true,
+  "chip14FrequencyAndQEditorUi": true,
+  "chip14SaveRecallAndEqResetUi": true,
+  "c7738FcOnlyUi": true,
+  "debug_apk_sha256": "10999cca617d7246be22b144910bfc38b42ed3a0e92fd81ecae9850d79fc555d",
+  "verification_continuation": "Completed from the same live chip14 screen after an initial failed hierarchy observation; app/emulator were not restarted for that observation failure."
+}

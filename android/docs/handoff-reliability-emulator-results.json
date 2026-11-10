@@ -1,0 +1,7 @@
+{
+  "scope": "Emulator settings only; no actual panel or tuner claim",
+  "debug_apk_sha256": "cb03173df09b215a30cf206af06c85db7f0ff06deb821470207f6a432ad000fb",
+  "radio_feedback_rows": true,
+  "unavailable_reception_truthful": true,
+  "screen_off_keeps_page": true
+}

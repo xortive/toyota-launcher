@@ -1,0 +1,11 @@
+{
+  "scope": "Synthetic module feedback, call/projection state and actual emulator UI; no physical Bluetooth power/audio or OEM app validation",
+  "debug_apk_sha256": "dc26c5ac65c139b2d3877ecfcd939a1acd5efd6a7c8b9966d83c1d3d8c4745d1",
+  "checks": {
+    "confirmed_on_off_controls": true,
+    "stale_confirmation_rejected": true,
+    "unknown_call_projection_guards": true,
+    "pending_and_timeout_preserve_confirmed_power": true,
+    "absent_factory_app_reported": true
+  }
+}

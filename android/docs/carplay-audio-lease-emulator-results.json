@@ -1,0 +1,40 @@
+{
+  "requestId": "bc96900f9df14029b824f93e1f182dcf",
+  "scope": "Production FytProjectionAudio with real Android Handler/clock, synthetic readable mixer properties and emulator media; no FYT mixer or acoustic acceptance",
+  "realHandlerRenewsActiveRoute": true,
+  "stopKeepsGraceAndCancelsLaterRenewal": true,
+  "success": true,
+  "events": [
+    {
+      "elapsedMs": 47,
+      "event": "audio signals media=false selected=true guidance=false voice=false call=false"
+    },
+    {
+      "elapsedMs": 79,
+      "event": "FYT projection audio route=157 active=true"
+    },
+    {
+      "elapsedMs": 79,
+      "event": "audio signals media=true selected=true guidance=false voice=false call=false"
+    },
+    {
+      "elapsedMs": 20084,
+      "event": "FYT projection audio route=157 active=true"
+    },
+    {
+      "elapsedMs": 22083,
+      "event": "audio signals media=false selected=true guidance=false voice=false call=false"
+    },
+    {
+      "elapsedMs": 25083,
+      "event": "FYT projection audio route=157 active=false"
+    },
+    {
+      "elapsedMs": 25083,
+      "event": "audio signals media=false selected=true guidance=false voice=false call=false"
+    }
+  ],
+  "debug_apk_sha256": "1b91b8a77538030f28df38115542f1449d778e5f35a7bd00f9296f4aa44be06c",
+  "superseded": true,
+  "superseded_reason": "This report validated a periodic-refresh experiment withdrawn after finding playback2049 was incorrectly mapped to navigation. It is not evidence for the current state-transition correction."
+}

@@ -41,8 +41,11 @@ data class VehicleState(
     val windshield: Boolean? = null, val face: Boolean? = null, val feet: Boolean? = null,
     val fan: Int? = null, val profileId: Int? = null,
     val amplifier: Map<AmpSetting, AmpValue> = AmpSetting.entries.associateWith { AmpValue() },
-    val asl: Boolean? = null
+    val asl: Boolean? = null,
+    val requestedAirflow:Airflow?=null
 ) {
+    val airflowChanging get()=requestedAirflow!=null && requestedAirflow!=airflow
+    fun withAirflowRequest(requested:Airflow?)=copy(requestedAirflow=requested)
     val airflow: Airflow? get() = when (Triple(windshield, face, feet)) {
         Triple(false, true, false) -> Airflow.FACE
         Triple(false, true, true) -> Airflow.FACE_FEET
@@ -85,7 +88,9 @@ fun VehicleState.simulate(action: VehicleAction): VehicleState = when (action) {
             }
             Temperature.Unknown -> current
         }
-        if (action.passenger) copy(passenger = next) else copy(driver = next)
+        if (action.passenger) copy(passenger = next)
+        else if (dual == false) copy(driver = next, passenger = next)
+        else copy(driver = next)
     }
     is VehicleAction.SelectFan -> { require(action.level in 1..7); copy(fan = action.level) }
     is VehicleAction.SetAmplifier -> { require(action.value in action.setting.minimum..action.setting.maximum); copy(amplifier = amplifier + (action.setting to AmpValue(action.value, action.value))) }
@@ -98,7 +103,7 @@ fun VehicleState.simulate(action: VehicleAction): VehicleState = when (action) {
     is VehicleAction.Toggle -> when (action.control) {
         ToggleControl.POWER -> copy(power = !(power ?: false))
         ToggleControl.AC -> copy(ac = !(ac ?: false))
-        ToggleControl.DUAL -> copy(dual = !(dual ?: false))
+        ToggleControl.DUAL -> if (dual == true) copy(dual = false, passenger = driver) else copy(dual = true)
         ToggleControl.AUTO -> copy(auto = !(auto ?: false))
         ToggleControl.RECIRCULATION -> copy(recirculation = !(recirculation ?: false))
         ToggleControl.FRONT -> copy(frontDefrost = !(frontDefrost ?: false))

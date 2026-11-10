@@ -1,0 +1,42 @@
+{
+  "status": "paused_at_user_request",
+  "scope": "Synthetic repository and real Binder checks plus partial emulator UI; no physical headunit acceptance",
+  "debug_apk_sha256": "9bf937a68cd29d848f177beeff15bf48ab69689f26c922c9cb4a4ccfbd05b736",
+  "repository_probe": {
+    "scope": "Synthetic DSP repository/UI plus real Binder Parcel and worker predicates; no hardware coefficients or acoustic/wake acceptance",
+    "filterUnitsAndBassIndexBounds": true,
+    "sourceTrimUsesCoefficientLimitWithoutLosingReport": true,
+    "independentEnablesAndNoopExcluded": true,
+    "groupDefaultsPreserveSavedEq": true,
+    "malformedFieldRetiresControlAndWholeReset": true,
+    "exactEffectAndDelayParcelFraming": true,
+    "queuedDelayRejectedAfterDisableFeedback": true,
+    "c7738TimingGatesGroupsAndResetKeepSavedEq": true,
+    "du561C7738FiltersAndResetPreserveSavedEq": true,
+    "filterTypeSelectionsAndDefaultsPreserveCutoffsAndSavedEq": true,
+    "profileBassUnitsLimitsAndResetKeepSavedEq": true,
+    "queuedFilterTypeRejectedAfterInvalidFeedback": true,
+    "du561StereoSpatialAndQueuedInvalidFeedbackGuard": true,
+    "profileSubwooferCutoffsAndRealAmplifierCommand": true,
+    "queuedC7738DelayRejectedAfterSurroundDisable": true,
+    "success": true
+  },
+  "ui_completed": [
+    "surround enabled display",
+    "front-left delay change",
+    "front-group delay change",
+    "rear-group delay change",
+    "disabled delay controls"
+  ],
+  "ui_failure": {
+    "script": "scripts/verify-dsp-effects.py",
+    "line": 199,
+    "assertion": "Restore timing confirmation contains current on/off state is kept",
+    "cause": "Undiagnosed; assertion does not establish a production defect"
+  },
+  "ui_not_run": [
+    "confirm timing restore",
+    "verify defaults and preserved disabled state",
+    "re-enable and verify group defaults"
+  ]
+}

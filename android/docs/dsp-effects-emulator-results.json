@@ -1,0 +1,21 @@
+{
+  "scope": "Synthetic DSP repository/UI plus real Binder Parcel and worker predicates; no hardware coefficients or acoustic/wake acceptance",
+  "filterUnitsAndBassIndexBounds": true,
+  "sourceTrimUsesCoefficientLimitWithoutLosingReport": true,
+  "independentEnablesAndNoopExcluded": true,
+  "groupDefaultsPreserveSavedEq": true,
+  "malformedFieldRetiresControlAndWholeReset": true,
+  "exactEffectAndDelayParcelFraming": true,
+  "queuedDelayRejectedAfterDisableFeedback": true,
+  "success": true,
+  "subwooferEntryUi": true,
+  "filterUnitsAndBypassUi": true,
+  "bassCenterAndLevelUi": true,
+  "delayEnabledAndNominalMsUi": true,
+  "enhancementEnabledAndDefaultsUi": true,
+  "unknownEnableReadOnlyUi": true,
+  "staleRestoreAndUnsupportedProfileUi": true,
+  "absentFactoryAudioUi": true,
+  "debug_apk_sha256": "292ea44b170e2525f892b0ab1af9321e2043760350053978f1c299fc04d0763b",
+  "sourceTrimSaturationUi": true
+}

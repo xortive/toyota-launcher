@@ -32,11 +32,7 @@ class FytVehicleSource(
     }
     private fun publish() {
         val target = airflowOwner?.airflowSelection?.target
-        changed(if (target == null) state else state.copy(
-            windshield = target == Airflow.FEET_WINDSHIELD,
-            face = target == Airflow.FACE || target == Airflow.FACE_FEET,
-            feet = target != Airflow.FACE
-        ))
+        changed(state.withAirflowRequest(target))
     }
     private fun cancelAirflow() {
         airflowSelection.cancel()

@@ -34,7 +34,7 @@ class ClimateOsdView(context:Context,private val act:(VehicleAction)->Unit,
             Airflow.FEET to R.drawable.climate_feet,Airflow.FEET_WINDSHIELD to R.drawable.climate_feet_defrost)
         for((index,entry) in modes.withIndex()) {
             val b=button("",20+index*112,170,92,92,entry.second,"Airflow ${entry.first.name.lowercase().replace('_',' ')}") { act(VehicleAction.SelectAirflow(entry.first)) }
-            renderers.add { s,_,airflow -> b.selectedState=s.airflow==entry.first; b.actionAvailable=airflow }
+            renderers.add { s,_,airflow -> b.airflowFeedback(s,entry.first); b.actionAvailable=airflow }
         }
         place(object:DesignView(context,324f,50f) {
             override fun onDraw(canvas:Canvas) {

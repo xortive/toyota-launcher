@@ -15,26 +15,41 @@ class PhoneOsdView(context:Context,private val action:(PhoneAction)->Unit):ViewG
     private val placements=mutableListOf<Placement>()
     private var scale=1f
     private val phase=CrownLabel(context,fonts,520,42,"PHONE",26f,gradient=true)
-    private val caller=CrownLabel(context,fonts,520,72,"",36f)
+    private val caller=CrownLabel(context,fonts,520,44,"",30f).apply { ellipsize=true }
+    private val other=CrownLabel(context,fonts,520,36,"",26f).apply { ellipsize=true }
     private val time=CrownLabel(context,fonts,520,28,"",22f,numeric=true)
-    private val answer=CrownButton(context,fonts,142,88,"ANSWER",description="Answer call")
-    private val audio=CrownButton(context,fonts,142,88,"AUDIO",description="Switch call audio between phone and car")
-    private val mute=CrownButton(context,fonts,142,88,"MUTE",indicator=true,description="Mute call microphone")
-    private val end=CrownButton(context,fonts,142,88,"END",description="End or reject call")
+    private val answer=CrownButton(context,fonts,142,60,"ANSWER",description="Answer call")
+    private val audio=CrownButton(context,fonts,142,60,"AUDIO",description="Switch call audio between phone and car")
+    private val mute=CrownButton(context,fonts,142,60,"MUTE",indicator=true,description="Mute call microphone")
+    private val end=CrownButton(context,fonts,142,60,"END",description="End or reject call")
+    private val swap=CrownButton(context,fonts,142,60,"SWAP",description="Swap current and held calls")
+    private val merge=CrownButton(context,fonts,142,60,"MERGE",description="Merge calls")
+    private val current=CrownButton(context,fonts,142,60,"END CURRENT",description="End current call")
+    private val held=CrownButton(context,fonts,142,60,"END HELD",description="End held call")
     init {
         setWillNotDraw(false)
-        place(phase,20,0,520,42); place(caller,20,44,520,72); place(time,20,118,520,28)
+        place(phase,20,0,520,42); place(caller,20,44,520,44); place(other,20,90,520,36); place(time,20,130,520,26)
         for((index,entry) in listOf(answer to PhoneAction.ANSWER,audio to PhoneAction.AUDIO,mute to PhoneAction.MUTE,end to PhoneAction.END).withIndex()) {
-            place(entry.first,562+index*158,50,150,96); entry.first.setOnClickListener { action(entry.second) }
+            place(entry.first,562+index*158,8,150,68); entry.first.textSizeOverride=26f; entry.first.setOnClickListener { action(entry.second) }
+        }
+        for((index,entry) in listOf(swap to PhoneAction.SWAP,merge to PhoneAction.MERGE,current to PhoneAction.END_CURRENT,held to PhoneAction.END_HELD).withIndex()) {
+            place(entry.first,562+index*158,88,150,68); entry.first.textSizeOverride=22f
+            entry.first.setOnClickListener { action(entry.second) }
         }
     }
     fun update(state:PhoneState) {
         phase.value=state.label
-        caller.value=state.number ?: "Unknown caller"
+        caller.value=state.currentCaller
+        other.value=if(state.multiCall || state.conference) "${if(state.conference)"Participant" else if(state.ringing)"Waiting" else "Held"}: ${state.otherCaller}" else ""
         val seconds=state.elapsedMillis/1000
-        time.value=if(state.phase==5 || state.phase==7) String.format(Locale.US,"%02d:%02d",seconds/60,seconds%60) else ""
-        answer.actionAvailable=state.ringing
-        audio.actionAvailable=state.active; mute.actionAvailable=state.active && state.muted!=null; end.actionAvailable=state.active
+        time.value=if(state.phase==5 || state.phase==7 || state.multiple && state.active) String.format(Locale.US,"%02d:%02d",seconds/60,seconds%60) else ""
+        for((button,command) in listOf(answer to PhoneAction.ANSWER,audio to PhoneAction.AUDIO,mute to PhoneAction.MUTE,end to PhoneAction.END,
+            swap to PhoneAction.SWAP,merge to PhoneAction.MERGE,current to PhoneAction.END_CURRENT,held to PhoneAction.END_HELD))button.actionAvailable=state.command(command)!=null
+        for(button in listOf(swap,merge,current,held))button.visibility=if(state.multiple)VISIBLE else GONE
+        swap.displayLabel=if(state.ringing)"ANSWER WAITING" else "SWAP"
+        swap.contentDescription=if(state.ringing)"Answer waiting call" else "Swap current and held calls"
+        held.displayLabel=if(state.ringing)"REJECT WAITING" else "END HELD"
+        held.contentDescription=if(state.ringing)"Reject waiting call" else "End held call"
         mute.selectedState=state.muted==true
     }
     private fun place(view:View,x:Int,y:Int,w:Int,h:Int) { placements.add(Placement(view,x,y,w,h)); addView(view) }

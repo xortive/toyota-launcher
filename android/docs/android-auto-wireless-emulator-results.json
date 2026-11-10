@@ -1,0 +1,20 @@
+{
+  "wirelessDiscovery": true,
+  "wifiEndpointRegistered": true,
+  "nativeTcpBytes": 10,
+  "decoderRendered": true,
+  "success": true,
+  "receiver": "installed CarLink Java/JNI",
+  "codedWidth": 1280,
+  "codedHeight": 720,
+  "heightMargin": 88,
+  "phoneConnected": false,
+  "nativeStartup": true,
+  "events": [
+    "Android Auto receiver configured for RHD and persistent climate controls",
+    "Android Auto decoder format: {crop-right=1279, max-height=240, sar-width=1, color-format=2130708361, mime=video/raw, color-standard=1, color-transfer=3, sar-height=1, crop-bottom=719, max-width=320, crop-left=0, width=1280, color-range=2, crop-top=0, rotation-degrees=0, height=720}",
+    "Android Auto first video frame rendered"
+  ],
+  "environment": "arm64 Android emulator; local installed CC3L CarLink 2.25.1023.1625 APK",
+  "scope": "Real OEM protobuf encoding, Wi-Fi GAL endpoint, native loopback TCP startup and synthetic H.264 rendering. No Bluetooth, hotspot or connected phone."
+}

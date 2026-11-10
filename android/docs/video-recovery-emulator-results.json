@@ -1,0 +1,9 @@
+{
+  "requestId": "14443f4f5eaa4a2392f459e7928a89a5",
+  "scope": "Synthetic LocalSocket EOF/replacement; no physical phone session",
+  "replacementWithinGrace": true,
+  "unreplacedEofOriginalAttempt": true,
+  "closeAndRebind": true,
+  "success": true,
+  "debug_apk_sha256": "4e54bfacb8c6ea592cb79b8e2ca820f2e1c6cfa29ad3cc6829759ad1cb78adbe"
+}

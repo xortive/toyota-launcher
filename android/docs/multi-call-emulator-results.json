@@ -1,0 +1,8 @@
+{
+  "scope": "Emulator/synthetic calls and Binder callbacks; no real phone validation",
+  "debug_apk_sha256": "730cb1299857a51d5559960e5e1bf5a45e447cdfacd0617d336cfe2d2e1c8768",
+  "popup_wait_swap_mute_route_merge_end": true,
+  "stale_binder_callback_rejected": true,
+  "separate_hang_paths_preserve_remaining_call": true,
+  "phone_page_waiting_held_conference_and_keypad": true
+}

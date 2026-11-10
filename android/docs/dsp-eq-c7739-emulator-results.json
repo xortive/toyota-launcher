@@ -1,0 +1,22 @@
+{
+  "scope": "Synthetic repository EQ/save/reset state and real Binder Parcel/replay scheduling; no DSP hardware or acoustic/persistence acceptance",
+  "savedPresetRecallsFrequencyGainAndQ": true,
+  "flattenPreservesParametersAndCustomAutosave": true,
+  "fullResetErasesSavedEq": true,
+  "multiCustomRequiresConfirmedCapability": true,
+  "changedChipRetiresParametersAndControls": true,
+  "du561AndC7738ParameterEditingAndStorageGates": true,
+  "c7738FcParameterSaveRecallAndResetDefaults": true,
+  "newDu561AppliedQStorageAndFrequencyRejected": true,
+  "c7739EditsSaveRecallAndOwnDefaults": true,
+  "profileReplayUsesRegisteredStateAndFreshCallbacks": true,
+  "exactDspCommandParcelFraming": true,
+  "retiredModuleCannotReplayOldParameters": true,
+  "success": true,
+  "chip16FrequencyAndQEditorUi": true,
+  "chip16SaveRecallAndEqResetUi": true,
+  "debug_apk_sha256": "a79b96a3df6a8a9ce571e56ea7f885a1325bdb2f21e2300d33090bc831615a8c",
+  "c7738FcOnlyUi": false,
+  "newDu561OnlyUi": false,
+  "c7739OnlyUi": true
+}

@@ -1,0 +1,12 @@
+{
+  "scope": "CC3L privileged hotspot readiness and restoration; no phone session",
+  "initialWifiEnabled": true,
+  "ready": true,
+  "completed": true,
+  "preflightPassed": true,
+  "band": 0,
+  "channel": 1,
+  "teardownClean": true,
+  "wifiRestored": true,
+  "success": true
+}

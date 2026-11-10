@@ -1,0 +1,8 @@
+{
+  "scope": "Synthetic Android Auto connection/advice UI and climate; no phone pairing or physical call/audio validation",
+  "debug_apk_sha256": "0dabf161f2e4316316b99283588e2b047e1da7e5e77f15495e1aa25cc5ccd721",
+  "connected_nonfatal_banner": true,
+  "climate_controls_remain_usable": true,
+  "negotiating_setup_advice": true,
+  "clear_advice_without_failure": true
+}

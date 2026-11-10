@@ -1,0 +1,14 @@
+{
+  "scope": "Real controller worker/main callbacks with a synthetic tuner; no physical tuner, power or audio routing",
+  "openFailureVisibleAndNoModuleFallback": true,
+  "boundedOpenRecoveryRestoresRememberedTune": true,
+  "mandatoryQueryRetiresReadiness": true,
+  "sourceExitCancelsPendingReopen": true,
+  "lateOldSourceQueryCannotRetireReplacement": true,
+  "failedTuneRetiresReadiness": true,
+  "closedControllerCannotRecoverOrPublish": true,
+  "success": true,
+  "retryUiAndStaleControls": true,
+  "retryBlockedDuringCall": true,
+  "debug_apk_sha256": "6b3112e3cd3631c7b9bd30b87e4d1ce400764c4c056ada1ac9912ddc40dd2ec6"
+}

@@ -23,10 +23,10 @@ These GIFs are recorded from the debug emulator with mocked vehicle, radio, Blue
 ## Features
 
 - Home screen with outside temperature, clock/date, app drawer, radio, climate, settings, and state-aware phone shortcuts.
-- RHD dual-zone climate controls, five fan selections, airflow modes, and Celsius/Fahrenheit display. Mode changes use the CAN box's cycling behavior while suppressing intermediate UI states.
-- A permanent expandable climate strip around phone projection, plus optional climate, volume, and Bluetooth-call overlays over other apps.
+- RHD dual-zone climate controls, five fan selections, airflow modes, and Celsius/Fahrenheit display. Airflow requests follow the CAN box's cycling behavior and keep reported intermediate feedback separate from the requested target.
+- Wired and wireless CarPlay/Android Auto receiver integration with a permanent expandable climate strip, plus optional climate, volume, and Bluetooth-call overlays over other apps.
 - FM/AM radio tuning, seek/scan, presets, and region/sensitivity controls.
-- Bluetooth music transport and metadata, device management, dial pad/call controls, searchable contacts/history, and phone-reported signal/battery indicators.
+- Bluetooth music transport, timing/artwork/codec feedback, device management, dial pad/call controls, searchable contacts, per-phone favorites and speed dial, automatic contact-sync choices, filtered call history, and phone-reported signal/battery indicators.
 - Headunit EQ, fader, source levels, subwoofer, and original-car amplifier controls.
 - English/Japanese titles, path-based Back navigation, custom chunky scrollbars, and full-screen choices/forms instead of app-owned dialogs.
 
@@ -34,7 +34,7 @@ These GIFs are recorded from the debug emulator with mocked vehicle, radio, Blue
 
 Vehicle integration targets FYT's `com.syu.ms` Binder service and the tested Lexus IS300 CAN profile used by this Crown installation. This is an active hardware-specific project, not a universal Toyota adapter.
 
-Wired CarPlay has been tested on the headunit. Wireless setup is implemented but still needs phone testing. The actual Android Auto receiver remains unfinished; its emulator screen is a UI stand-in. Other hardware verification gaps and the one-time OEM service/overlay setup are documented in the [Android implementation README](android/README.md) and [projection integration notes](android/docs/projection-integration.md).
+Wired CarPlay has been tested on the headunit. Wireless setup is implemented but still needs phone testing. Wired and wireless Android Auto are implemented using the installed CarLink receiver. Emulator checks cover JNI startup, wireless discovery messages, the Wi-Fi endpoint, native TCP transport and H.264 decoding; a real Android phone session has not yet been tested. Its preview GIF remains a UI stand-in. Other hardware verification gaps and the one-time OEM service/overlay setup are documented in the [Android implementation README](android/README.md) and [projection integration notes](android/docs/projection-integration.md) and [Android Auto implementation](android/docs/android-auto.md).
 
 The installed Android package remains `dev.crown.headunit` so existing installations and preferences can be updated in place. The project and application label are Toyota Launcher.
 

@@ -1,0 +1,56 @@
+{
+  "symptom": "User reports all CarPlay title/artist/album fields blank or No track information on last physical check",
+  "status": "Unresolved physical native metadata delivery; no confirmed production parser/UI defect found in this continuation",
+  "scope": "Static captured-factory framing comparison, live-service controlled Binder fixture and actual emulator UI; fixture bypasses real receiver/session ownership acceptance",
+  "contracts": [
+    "Factory notification113 starts with integer kind. Kind1 is followed directly by PersistableBundle; kind2 indicates Now Playing ready. Crown framing matches.",
+    "Factory and Crown title/artist/album/artwork/timing/status key names match exactly. Factory numeric fields use getInt; Crown parses Int.",
+    "Production service merges partial metadata, publishes via its observers, and the actual MediaPages view consumes that state. Earlier UI tests instead displayed canned preview data."
+  ],
+  "controlled_results": {
+    "success": true,
+    "scope": "Synthetic native-format Binder frames parsed by production listener, delivered on live service worker via a debug-only reflection fixture, and rendered by actual Now Playing observers; no iPhone/native delivery, artwork file or receiver-epoch acceptance claimed",
+    "debug_apk_sha256": "df0b33930c824177a3d15ba6169bdbcfa16c94f40c3a9502f63ae548d3abf13e",
+    "fullMetadataRendered": true,
+    "partialUpdatePreservesOtherFields": true,
+    "playbackUpdatesButton": true,
+    "clearRetiresDisplayedMetadata": true,
+    "cannedPreviewBypassed": true
+  },
+  "diagnostics": [
+    "Native113 callback receipt logs code/kind and receiver epoch, with no track text.",
+    "Service acceptance logs field presence and whether title/artist/album contain text, with no actual text or artwork path.",
+    "Metadata ignored by connection-phase/attempt guards is logged."
+  ],
+  "physical_next": [
+    "Observe whether113 kind2 and kind1 arrive while iPhone music plays.",
+    "If callback arrives, correlate service acceptance versus phase/attempt rejection and empty versus nonempty text fields.",
+    "If no113 reaches Crown, inspect receiver listener registration/ownership and native backend metadata support. No missing subscription command was established in the available Java sources.",
+    "If nonempty fields are accepted but UI is blank, inspect service lifetime and page observer attachment on the actual headunit."
+  ],
+  "source_hashes": [
+    {
+      "path": "android/app/src/main/java/dev/crown/headunit/projection/ProjectionListener.kt",
+      "sha256": "da176f149dbb60d681d717d0c8adb09bcfe8f1b61ea550858a9f177ca29a71fe"
+    },
+    {
+      "path": "android/app/src/main/java/dev/crown/headunit/projection/NativeProjectionNotification.kt",
+      "sha256": "9def5ece167c8a3c44d436ed2dc1b908a74ca34d37c780cdc02a61a4422ddf19"
+    },
+    {
+      "path": "android/app/src/main/java/dev/crown/headunit/projection/ProjectionNowPlaying.kt",
+      "sha256": "437f7e0c7ce5e897f6c60da7b95600577a30a062923e7be9a90b4d3b076f347c"
+    },
+    {
+      "path": "android/app/src/main/java/dev/crown/headunit/ui/MediaPages.kt",
+      "sha256": "98c7091352bbc4b34604ec401e87ac8bb676744b5fa13f190e0453c240c818db"
+    },
+    {
+      "path": "/tmp/crown-carplay-native-listener.smali",
+      "sha256": "1ad3ba69a4c950e8ee11f76cf5d9bf8f6292fd2261c3e0f9dcd00a06a98546ee"
+    }
+  ],
+  "final_debug_apk_sha256": "814e8712963767e3029d835fbd6d32746816bde6052a46b1c0466424044e166c",
+  "final_platform_apk_sha256": "4dd271a014e4abc6909325054a6cdfcd5e1b536eeb65c16c9c4ff891eae8a827",
+  "final_build_validation": "Debug/release assemble and debug lint passed. Live-service UI report retains its tested APK hash; final rebuild only adds nonempty-text diagnostic booleans."
+}

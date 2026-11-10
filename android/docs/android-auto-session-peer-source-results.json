@@ -1,0 +1,25 @@
+{
+  "scope": "Static captured Java source contract plus Crown policy tests; no real phone callback delivery or HFP acceptance",
+  "factory_apk_sha256": "65c970a06013ec5515b4361116c16f0759b7f32bb8ac9e5669d3b11c2a94570e",
+  "sources": [
+    {
+      "path": "/tmp/crown-carlink-full/sources/com/google/android/projection/protocol/BluetoothEndpoint.java",
+      "sha256": "8a4bf323378e1722f1c86c578c6529f10c4c78a3422330d298ced306f193041d"
+    },
+    {
+      "path": "/tmp/crown-carlink-full/sources/d/j0.java",
+      "sha256": "d1ab94705309b5795c0ae8c7a2a86a4daec5f67e0bcc71d2dbf209dd77228fc5"
+    }
+  ],
+  "observations": [
+    "BluetoothEndpoint.java:65-67 forwards onPairingRequest(String,int) to the installed listener.",
+    "d/j0.java:26-28 explicitly identifies the callback string as phoneAddress and posts manual pairing UI.",
+    "Crown records a normalized, non-placeholder address per GAL lifetime. Conflicting/malformed reports after identity invalidate it; no current HFP address substitutes for session identity.",
+    "AUTO_USB admits same-peer HFP re-link only. Different-peer wired transfer remains unavailable; AUTO_WIFI retains the existing staged transport transfer."
+  ],
+  "physical_open": [
+    "phone-delivered callback identity",
+    "actual FYT HFP reconnection during wired projection",
+    "different-phone wired-to-wireless transport setup and transfer"
+  ]
+}

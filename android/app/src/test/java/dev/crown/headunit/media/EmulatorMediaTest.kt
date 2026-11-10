@@ -50,4 +50,25 @@ class EmulatorMediaTest {
         mock.projection(false); assertFalse(mock.projectionConnected)
         mock.sync(false); assertTrue(mock.bluetooth.contacts.isNotEmpty()); assertTrue(mock.bluetooth.recents.isNotEmpty())
     }
+    @Test fun waitingSwapMergeAndSeparateHangPathsPreserveTheRemainingCall() {
+        val mock=EmulatorMedia(); mock.scenario(EmulatorMedia.Scenario.WAITING)
+        mock.phone(PhoneAction.ANSWER); assertEquals(4,mock.bluetooth.phone.phase)
+        mock.phone(PhoneAction.SWAP); assertEquals(5,mock.bluetooth.phone.phase); assertEquals("5550104020",mock.bluetooth.phone.number)
+        mock.phone(PhoneAction.MUTE); assertTrue(mock.bluetooth.phone.muted==true)
+        mock.phone(PhoneAction.AUDIO); assertEquals(0,mock.bluetooth.phone.hfp)
+        mock.phone(PhoneAction.MERGE); assertEquals(7,mock.bluetooth.phone.phase)
+        mock.phone(PhoneAction.END); assertFalse(mock.bluetooth.phone.active)
+        mock.scenario(EmulatorMedia.Scenario.HELD); mock.phone(PhoneAction.END_CURRENT)
+        assertEquals("5550104020",mock.bluetooth.phone.number); assertTrue(mock.bluetooth.phone.active); assertFalse(mock.bluetooth.phone.multiCall)
+        mock.scenario(EmulatorMedia.Scenario.WAITING); mock.phone(PhoneAction.END_HELD)
+        assertEquals("5550102040",mock.bluetooth.phone.number); assertTrue(mock.bluetooth.phone.active); assertFalse(mock.bluetooth.phone.multiCall)
+    }
+    @Test fun autostorePreviewSpansAllFamilyBanksAndPreservesTheOtherFamily() {
+        val mock=EmulatorMedia(); val am=mock.radio.presets.filterKeys { it in 0..11 }
+        mock.radio(10,intArrayOf()); assertEquals(18,mock.radio.presets.keys.count { it in 65536..65553 })
+        assertEquals(am,mock.radio.presets.filterKeys { it in 0..11 })
+        val fm=mock.radio.presets.filterKeys { it in 65536..65553 }
+        mock.radio(11,intArrayOf(0)); mock.radio(10,intArrayOf())
+        assertEquals(12,mock.radio.presets.keys.count { it in 0..11 }); assertEquals(fm,mock.radio.presets.filterKeys { it in 65536..65553 })
+    }
 }

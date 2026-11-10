@@ -4,6 +4,33 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class HeadunitStateTest {
+    @Test fun c32107sGainFeedbackAndWritesUseItsTwentyStepRange() {
+        val s=HeadunitState(connected=true).apply(1,intArrayOf(10))
+            .apply(18,intArrayOf(0,63)).apply(9,intArrayOf(0,20))
+        assertEquals(20,s.eq[0]);assertEquals(10,s.eqMaximum/2)
+        assertEquals(20,s.eqValue(0,20));assertNull(s.eqValue(0,21))
+        assertEquals(s,s.apply(9,intArrayOf(0,21)))
+        val older=s.apply(1,intArrayOf(6)).apply(18,intArrayOf(0,63))
+        assertEquals(24,older.eqMaximum);assertEquals(24,older.eqValue(0,24))
+        assertFalse(DspEq.supported(s))
+    }
+    @Test fun newerDu561ProfilesUseTwentyStepGainAndNeutralTen() {
+        for(chip in listOf(17,18)) {
+            val s=HeadunitState(connected=true).apply(1,intArrayOf(chip)).apply(18,intArrayOf(0,20)).apply(9,intArrayOf(0,20))
+            assertEquals(20,s.eqMaximum);assertEquals(10,s.eqMaximum/2);assertEquals(20,s.eqValue(0,20))
+            assertNull(s.eqValue(0,21));assertEquals(s,s.apply(9,intArrayOf(0,21)))
+        }
+    }
+    @Test fun sourceTrimUsesKnownC7604ClampWhileRetainingTheServiceReport() {
+        val s=HeadunitState(connected=true).apply(1,intArrayOf(11)).apply(12,intArrayOf(0,15))
+        assertEquals(15,s.sources[0]);assertEquals(10,s.sourceValue(0));assertEquals(10,s.knownSourceMaximum)
+        assertFalse(s.sourceWriteAllowed(0,11));assertTrue(s.sourceWriteAllowed(0,9));assertFalse(s.sourceWriteAllowed(3,5))
+    }
+    @Test fun unverifiedSourceProfilesKeepGlobalWriteRangeWithoutClaimingItsHardwareMaximum() {
+        val s=HeadunitState(connected=true).apply(1,intArrayOf(7)).apply(12,intArrayOf(0,15))
+        assertNull(s.knownSourceMaximum);assertEquals(20,s.sourceWriteMaximum);assertEquals(15,s.sourceValue(0))
+        assertTrue(s.sourceWriteAllowed(0,20));assertFalse(s.sourceWriteAllowed(0,21))
+    }
     @Test fun startupAndReconnectDoNotSummonVolumePopup() {
         val detector=VolumeChanges()
         val initial=HeadunitState(connected=true,values=mapOf(2 to 8,3 to 0))

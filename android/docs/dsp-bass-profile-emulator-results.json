@@ -1,0 +1,21 @@
+{
+  "scope": "Synthetic DSP repository/UI plus real Binder Parcel and worker predicates; no hardware coefficients or acoustic/wake acceptance",
+  "filterUnitsAndBassIndexBounds": true,
+  "sourceTrimUsesCoefficientLimitWithoutLosingReport": true,
+  "independentEnablesAndNoopExcluded": true,
+  "groupDefaultsPreserveSavedEq": true,
+  "malformedFieldRetiresControlAndWholeReset": true,
+  "exactEffectAndDelayParcelFraming": true,
+  "queuedDelayRejectedAfterDisableFeedback": true,
+  "du561C7738FiltersAndResetPreserveSavedEq": true,
+  "filterTypeSelectionsAndDefaultsPreserveCutoffsAndSavedEq": true,
+  "profileBassUnitsLimitsAndResetKeepSavedEq": true,
+  "queuedFilterTypeRejectedAfterInvalidFeedback": true,
+  "success": true,
+  "chip12BassUnitsLevelsAndResetUi": true,
+  "chip13BassUnitsLevelsAndResetUi": true,
+  "debug_apk_sha256": "199701845cc6b167f212231e3bb198540ca41a1477fbd21852478543718f2a12",
+  "profileFiltersOnlyUi": false,
+  "profileBassOnlyUi": true,
+  "ui_scope": "DU561/C7738 bass frequency/level, DU561 boost toggle/applied saturation/reset confirmation, and both profile resets; other effects UI not rerun for this artifact."
+}

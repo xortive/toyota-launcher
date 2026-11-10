@@ -60,10 +60,50 @@ class FeedbackTest {
         assertNull(p.apply(VehicleState(),138,intArrayOf(2)).asl)
     }
     @Test fun rightHandDriveAndReverseSideMapping() {
-        val p=FytFeedback()
-        assertEquals("25.5",p.apply(VehicleState(),27,intArrayOf(16)).passenger.label())
-        p.reverseSides=true
-        assertEquals("25.5",p.apply(VehicleState(),27,intArrayOf(16)).driver.label())
+        for (reverse in listOf(false,true)) {
+            val parser=FytFeedback(reverseSides=reverse)
+            val driverCode=if(reverse) 28 else 27
+            val passengerCode=if(reverse) 27 else 28
+            val driver=parser.apply(VehicleState(),driverCode,intArrayOf(16))
+            assertEquals(Temperature.Numeric(255),driver.driver)
+            assertEquals(Temperature.Unknown,driver.passenger)
+            val both=parser.apply(driver,passengerCode,intArrayOf(5))
+            assertEquals(Temperature.Numeric(255),both.driver)
+            assertEquals(Temperature.Numeric(200),both.passenger)
+            val passengerOnly=parser.apply(VehicleState(),passengerCode,intArrayOf(-2))
+            assertEquals(Temperature.Unknown,passengerOnly.driver)
+            assertEquals(Temperature.Low,passengerOnly.passenger)
+        }
+    }
+    @Test fun demoDualOffCopiesRightDriverSetpointOntoPassenger() {
+        for (driver in listOf(Temperature.Numeric(235), Temperature.Low, Temperature.High)) {
+            val separate=VehicleState.demo().copy(driver=driver,passenger=Temperature.Numeric(205))
+            val linked=separate.simulate(VehicleAction.Toggle(ToggleControl.DUAL))
+            assertEquals(false,linked.dual)
+            assertEquals(driver,linked.driver)
+            assertEquals(driver,linked.passenger)
+            val separateAgain=linked.simulate(VehicleAction.Toggle(ToggleControl.DUAL))
+            assertEquals(true,separateAgain.dual)
+            assertEquals(driver,separateAgain.driver)
+            assertEquals(driver,separateAgain.passenger)
+        }
+    }
+    @Test fun demoDriverChangesBothTemperaturesOnlyWhenDualIsOff() {
+        val separate=VehicleState.demo().copy(driver=Temperature.Numeric(235),passenger=Temperature.Numeric(205))
+        val independent=separate.simulate(VehicleAction.TemperatureStep(false,1))
+        assertEquals(Temperature.Numeric(240),independent.driver)
+        assertEquals(separate.passenger,independent.passenger)
+        val linked=separate.simulate(VehicleAction.Toggle(ToggleControl.DUAL))
+            .simulate(VehicleAction.TemperatureStep(false,-1))
+        assertEquals(Temperature.Numeric(230),linked.driver)
+        assertEquals(linked.driver,linked.passenger)
+    }
+    @Test fun liveDualFeedbackWaitsForVehicleTemperatureReports() {
+        val separate=VehicleState.demo().copy(driver=Temperature.Numeric(235),passenger=Temperature.Numeric(205))
+        val linked=FytFeedback().apply(separate,14,intArrayOf(0))
+        assertEquals(false,linked.dual)
+        assertEquals(separate.driver,linked.driver)
+        assertEquals(separate.passenger,linked.passenger)
     }
     @Test fun demoLimitsAndDiscreteAsl() {
         var s=VehicleState.demo()

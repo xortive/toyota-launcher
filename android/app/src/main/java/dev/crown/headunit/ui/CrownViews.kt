@@ -112,6 +112,8 @@ class CrownButton(context: Context, private val fonts: CrownFonts, w: Int, h: In
         set(value) { field=value; invalidate() }
     var selectedState: Boolean = false
         set(value) { field=value; isSelected=value; invalidate() }
+    var pendingState:Boolean=false
+        set(value) { field=value; invalidate() }
     var displayLabel: String = label
         set(value) { field=value; invalidate() }
     var ellipsizeLabel=false
@@ -145,8 +147,9 @@ class CrownButton(context: Context, private val fonts: CrownFonts, w: Int, h: In
         }
         val currentIcon=displayIcon
         if (currentIcon!=null) {
-            val size=when(currentIcon) { R.drawable.climate_temperature_up, R.drawable.climate_temperature_down -> 60; R.drawable.climate_smartphone -> 48; else -> if(flat) minOf(faceW,faceH).toInt() else minOf(100f,faceH-8f).toInt() }
-            icon(canvas,currentIcon,(faceW-size)/2,(faceH-size)/2,size,ink)
+            val ordinarySize=when(currentIcon) { R.drawable.climate_temperature_up, R.drawable.climate_temperature_down -> 60; R.drawable.climate_smartphone -> 48; else -> if(flat) minOf(faceW,faceH).toInt() else minOf(100f,faceH-8f).toInt() }
+            val size=if(pendingState)minOf(ordinarySize,(faceH-28f).toInt()) else ordinarySize
+            icon(canvas,currentIcon,(faceW-size)/2,if(pendingState)4f else (faceH-size)/2,size,ink)
         } else {
             val size=textSizeOverride ?: minOf(faceH*.52f,if(flat) 24f else if(displayLabel.length>6) 28f else if(displayLabel.length>4 && displayLabel!="A / C") 36f else 56f)
             val detail=detailLabel?.takeIf { it.isNotBlank() }
@@ -159,7 +162,8 @@ class CrownButton(context: Context, private val fonts: CrownFonts, w: Int, h: In
             text(canvas,shownTitle,x,y,fittedSize,fonts.light,ink)
             if(detail!=null) text(canvas,detail,x,faceH*.72f,22f,fonts.light,ink)
         }
-        if (isFocused) {
+        if(pendingState)text(canvas,"CHANGING",faceW/2,faceH-10f,if(faceH<80)12f else 16f,fonts.light,CrownPalette.yellow)
+        if (isFocused || pendingState) {
             paint.style=Paint.Style.STROKE; paint.color=CrownPalette.yellow; paint.strokeWidth=3f
             canvas.drawRoundRect(4f,4f,faceW-4f,faceH-4f,5f,5f,paint); paint.style=Paint.Style.FILL
         }

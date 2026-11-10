@@ -36,7 +36,6 @@ class MainActivity : Activity() {
     private var refreshHomePhone:(()->Unit)?=null
     private var mediaPages:MediaPages?=null
     private var headunitPages:HeadunitPages?=null
-    private var blankPreviousBrightness:Float?=null
     private val main=Handler(Looper.getMainLooper())
     private val refreshPhone=object:Runnable {
         override fun run() {
@@ -55,6 +54,8 @@ class MainActivity : Activity() {
         if(savedInstanceState==null) {
             if(intent.getBooleanExtra("projection",false)) page=Page.PHONE_LINK
             previewPage(intent)?.let { page=it }
+            if(intent.getBooleanExtra("returnHome",false))page=Page.HOME
+            else if(intent.getBooleanExtra("openProjection",false))page=Page.PROJECTION
         }
         @Suppress("DEPRECATION")
         val savedActions=savedInstanceState?.getParcelableArrayList<Bundle>("action-path").orEmpty()
@@ -74,11 +75,14 @@ class MainActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray) {
         super.onRequestPermissionsResult(requestCode,permissions,grantResults)
         if(requestCode==41) mediaPages?.carPlayPermissionResult(grantResults.firstOrNull()==android.content.pm.PackageManager.PERMISSION_GRANTED)
+        if(requestCode==43) mediaPages?.carPlayPermissionResult(grantResults.firstOrNull()==android.content.pm.PackageManager.PERMISSION_GRANTED,bluetooth=true)
+        if(requestCode==44) mediaPages?.carPlayPermissionResult(grantResults.firstOrNull()==android.content.pm.PackageManager.PERMISSION_GRANTED,gps=true)
+        if(requestCode==42) mediaPages?.carPlayPermissionResult(grantResults.firstOrNull()==android.content.pm.PackageManager.PERMISSION_GRANTED,microphone=true)
     }
     override fun onNewIntent(intent:Intent) {
         super.onNewIntent(intent); setIntent(intent)
         applyPreviewIntent(intent)
-        val target=previewPage(intent) ?: if(intent.getBooleanExtra("projection",false)) Page.PHONE_LINK else Page.HOME
+        val target=if(intent.getBooleanExtra("returnHome",false))Page.HOME else if(intent.getBooleanExtra("openProjection",false))Page.PROJECTION else previewPage(intent) ?: if(intent.getBooleanExtra("projection",false)) Page.PHONE_LINK else Page.HOME
         actionTrail.clear(); navigation.reset(target); show(target)
     }
     override fun onPause() { ClimateOsdService.setAppVisible(false); resumed=false; headunitPages?.close(); mediaPages?.close(); main.removeCallbacks(refreshPhone); source.stop(); super.onPause() }
@@ -105,6 +109,8 @@ class MainActivity : Activity() {
     private fun submitAction(index:Int,value:String):String? {
         val screen=actionTrail.lastOrNull() ?: return "This screen is no longer available"
         val media=MediaRepository.get(this)
+        val hardware=dev.crown.headunit.headunit.HeadunitRepository.get(this)
+        if((screen.action.startsWith("eq-") || screen.action.startsWith("dsp-") || screen.action=="sound-preset") && screen.args.firstOrNull()?.toLongOrNull()!=hardware.dspRevision)return "DSP changed; select the setting again"
         if(media.policy.calling && (screen.action.startsWith("radio-") || screen.action in listOf("phone-device","phone-delete","phone-associate","phone-dial"))) return "Finish the call before changing this setting"
         when(screen.action) {
             "radio-band"->if(media.select(AudioSource.RADIO)) media.radioCommand(11,if(index<3)65536+index else index-3)
@@ -117,6 +123,7 @@ class MainActivity : Activity() {
             "radio-region-confirm"->media.radioCommand(12,screen.args.first().toInt())
             "radio-sensitivity"->media.radioCommand(14,screen.args.first().toInt(),if(index==0)-1 else -2)
             "radio-programme"->media.radioCommand(21,index)
+            "radio-scan-order"->media.radioScanOrder(if(index==0)RadioScanOrder.STRENGTH else RadioScanOrder.FREQUENCY)
             "phone-device"->{
                 val address=screen.args.first()
                 if(index==1) { openAction(ActionScreen("phone-delete","Delete phone",screen.title,options=listOf("Delete"),args=listOf(address),confirm=true)); return null }
@@ -124,15 +131,86 @@ class MainActivity : Activity() {
             }
             "phone-delete"->media.forget(screen.args.first())
             "phone-dial"->{
-                if(!media.bluetooth.linked) return "Connect a Bluetooth phone first"
-                media.btText(7,screen.args.first())
+                val owner=screen.args.getOrNull(1) ?: return "Select the number again"
+                if(!media.dialForPhone(owner,screen.args.first()))return "Reconnect the selected phone and finish the current call"
             }
+            "phone-contact"->{
+                val (owner,name,number)=screen.args
+                if(media.bluetooth.address!=owner || !media.bluetooth.linked || media.policy.calling)return "Reconnect the selected phone and finish the current call"
+                when(index) {
+                    0->{ openAction(ActionScreen("phone-dial","Call",number,options=listOf("Call"),args=listOf(number,owner),confirm=true)); return null }
+                    1->if(!media.toggleFavorite(owner,Contact(name,number)))return "Cannot save favorite (maximum 100)"
+                    2->{
+                        val slots=media.contactBook(owner).speedDial
+                        openAction(ActionScreen("phone-speed-assign","Speed dial",name,options=(1..9).map { "$it: ${slots[it]?.name?.ifBlank { slots[it]!!.number } ?: "Empty"}" },args=screen.args)); return null
+                    }
+                }
+            }
+            "phone-speed-assign"->if(!media.assignSpeedDial(screen.args[0],index+1,Contact(screen.args[1],screen.args[2])))return "Reconnect the selected phone and finish the current call"
+            "phone-speed-contact"->{
+                val owner=screen.args[0]; val slot=screen.args[1].toIntOrNull() ?: return "Select the slot again"
+                val contact=media.contactBook(owner).speedDial[slot]
+                if(contact==null || contact.number!=screen.args[2])return "Speed dial changed; select it again"
+                if(index==0) {
+                    openAction(ActionScreen("phone-dial","Call",contact.number,options=listOf("Call"),args=listOf(contact.number,owner),confirm=true)); return null
+                }
+                if(!media.assignSpeedDial(owner,slot,null))return "Reconnect the selected phone and finish the current call"
+            }
+            "phone-contact-sync-policy"->if(!media.contactSyncPolicy(screen.args.first(),ContactSyncPolicy.entries.getOrNull(index) ?: return "Select a sync policy"))return "Reconnect the selected phone and finish the current call"
+            "phone-power"->if(!media.changeBluetoothPower(screen.args.first()=="1",screen.args.getOrNull(1)?.toLongOrNull() ?: -1))return "Power state changed or Bluetooth is in use; select it again"
             "phone-name"->{ if(value.isBlank() || value.length>64) return "Enter a name of 1–64 characters"; media.btText(19,value) }
             "phone-pin"->{ if(!value.matches(Regex("[0-9]{4,16}"))) return "Enter 4–16 digits"; media.btText(18,value) }
             "phone-microphone"->media.btText(23,index.toString())
             "phone-ring"->{ val n=value.toIntOrNull(); if(n==null || n !in 0..10) return "Enter a whole number from 0 to 10"; media.btCommand(30,n) }
             "phone-associate"->{ finishAction(); mediaPages?.chooseCarPlay(index==0); return null }
-            "sound-preset"->dev.crown.headunit.headunit.HeadunitRepository.get(this).audio(2,index)
+            "sound-preset"->{ val slot=screen.args.getOrNull(index+1)?.toIntOrNull() ?: return "Select a preset";if(!hardware.audio(2,slot))return "DSP preset unavailable" }
+            "eq-band"->{
+                val band=screen.args.getOrNull(index+1)?.toIntOrNull() ?: return "Select a band"
+                if(!dev.crown.headunit.headunit.DspEq.editable(hardware.sound,band))return "Band feedback unavailable"
+                openAction(ActionScreen("eq-detail","Band ${band+1}",options=(if(dev.crown.headunit.headunit.DspEq.frequencies(hardware.sound,band).isNotEmpty())listOf("Center frequency · ${hardware.sound.frequencies[band]} Hz") else emptyList())+"Q · ${hardware.sound.q[band]!!/10.0}",args=listOf(hardware.dspRevision.toString(),band.toString())));return null
+            }
+            "eq-detail"->{
+                val band=screen.args.getOrNull(1)?.toIntOrNull() ?: return "Select a band"
+                if(!dev.crown.headunit.headunit.DspEq.editable(hardware.sound,band))return "Band feedback unavailable"
+                val frequencyAvailable=dev.crown.headunit.headunit.DspEq.frequencies(hardware.sound,band).isNotEmpty()
+                if(index==0 && frequencyAvailable) {
+                    val frequencies=dev.crown.headunit.headunit.DspEq.frequencies(hardware.sound,band)
+                    openAction(ActionScreen("eq-frequency","Center frequency",options=frequencies.map { "$it Hz" },selected=frequencies.indexOf(hardware.sound.frequencies[band]),args=screen.args+frequencies.map { it.toString() }))
+                } else if(index==(if(frequencyAvailable)1 else 0))openAction(ActionScreen("eq-q","Q","0.7–8.0 · steps of 0.1",value=(hardware.sound.q[band]!!/10.0).toString(),numeric=true,args=screen.args)) else return "Select a setting"
+                return null
+            }
+            "eq-frequency"->{
+                val band=screen.args.getOrNull(1)?.toIntOrNull() ?: return "Select a band"
+                val frequency=screen.args.getOrNull(index+2)?.toIntOrNull() ?: return "Select a frequency"
+                if(!hardware.audio(15,band,frequency))return "Band frequency unavailable"
+            }
+            "eq-q"->{
+                val band=screen.args.getOrNull(1)?.toIntOrNull() ?: return "Select a band"
+                val q=dev.crown.headunit.headunit.DspEq.q(value) ?: return "Enter 0.7–8.0 in steps of 0.1"
+                if(!hardware.audio(16,band,q))return "Band Q unavailable"
+            }
+            "eq-save-slot"->{
+                val slot=screen.args.getOrNull(index+1)?.toIntOrNull() ?: return "Select a preset"
+                if(slot !in dev.crown.headunit.headunit.DspEq.saveSlots(hardware.sound))return "EQ save unavailable; edit a factory preset first"
+                openAction(ActionScreen("eq-save","Save EQ","Replace ${dev.crown.headunit.headunit.DspEq.slotName(slot)} with the current frequency, gain and Q values? This also selects it.",options=listOf("Save EQ"),confirm=true,args=listOf(hardware.dspRevision.toString(),slot.toString())));return null
+            }
+            "eq-save"->{
+                val slot=screen.args.getOrNull(1)?.toIntOrNull() ?: return "Select a preset"
+                if(!hardware.audio(73,slot))return "Saved preset unavailable"
+                toast("EQ save requested")
+            }
+            "eq-reset"->{ if(!hardware.audio(24,1))return "EQ reset unavailable";toast("EQ reset requested") }
+            "dsp-filter-type"->{
+                val face=screen.args.getOrNull(1)?.toIntOrNull() ?: return "Select a filter"
+                val type=dev.crown.headunit.headunit.DspEffects.filterTypeNames.keys.elementAtOrNull(index) ?: return "Select a type"
+                if(!hardware.audio(56,face,type))return "Filter state changed; select the setting again"
+                toast("Filter type requested")
+            }
+            "dsp-reset"->{
+                val kind=screen.args.getOrNull(1)?.toIntOrNull() ?: return "Select a setting"
+                if(!hardware.audio(24,kind))return "DSP state changed; select the setting again"
+                toast("Audio defaults requested")
+            }
             "preview-scenario"->if(EmulatorPreview.enabled) media.previewScenario(EmulatorMedia.Scenario.entries[index])
             else->return "This setting is no longer available"
         }
@@ -159,12 +237,14 @@ class MainActivity : Activity() {
     }
     private fun applyPreviewIntent(intent:Intent) {
         if(!EmulatorPreview.enabled) return
+        MediaRepository.get(this).freezePreviewUpdates(intent.getBooleanExtra("preview-freeze",false))
         intent.getStringExtra("preview-language")?.let { language ->
             if(language in listOf("en","ja")) getSharedPreferences("appearance",MODE_PRIVATE).edit().putBoolean("japanese-titles",language=="ja").apply()
         }
         intent.getStringExtra("preview-scenario")?.let { name ->
             dev.crown.headunit.media.EmulatorMedia.Scenario.entries.firstOrNull { it.name==name }?.let { MediaRepository.get(this).previewScenario(it) }
         }
+        if(intent.getBooleanExtra("preview-radio-failure",false))MediaRepository.get(this).previewRadioFailure()
     }
     private fun previewPage(intent:Intent):Page?=if(EmulatorPreview.enabled) intent.getStringExtra("preview-page")?.let { runCatching { Page.valueOf(it) }.getOrNull() } else null
     private fun japaneseTitles()=getSharedPreferences("appearance",MODE_PRIVATE).getBoolean("japanese-titles",true)
@@ -174,23 +254,37 @@ class MainActivity : Activity() {
         if(next==Page.INTERACTION && actionTrail.isEmpty()) { show(navigation.back()); return }
         saveActionDraft(); actionView=null
         navigation.open(next,tab)
-        blankPreviousBrightness?.let { old -> window.attributes=window.attributes.apply { screenBrightness=old }; blankPreviousBrightness=null }
         android.util.Log.i("CrownNavigation","Show $next")
         headunitPages?.close(); mediaPages?.close(); mediaPages=null; headunitPages=null
         page=next; renderers=mutableListOf(); diagnosticLabel=null; statusLabel=null; refreshHomePhone=null
         surface=CrownSurface(this,hasHeader=page!=Page.HOME)
-        if(page!=Page.PROJECTION && page!=Page.HOME) header(when(page) { Page.HOME -> title("Crown","クラウン"); Page.CLIMATE -> title("Climate","エアコン"); Page.APPS -> title("Apps","アプリ"); Page.HEADUNIT_AUDIO -> title("Audio","オーディオ"); Page.EQUALIZER -> title("Audio","オーディオ"); Page.SOUND_FIELD -> title("Audio","オーディオ"); Page.SOURCE_LEVELS -> title("Source levels","音量バランス"); Page.SUBWOOFER -> title("Audio","オーディオ"); Page.DISPLAY_SETTINGS -> title("Display","ディスプレイ"); Page.CONNECTIVITY -> title("Connectivity","接続"); Page.SETTINGS -> title("Settings","設定"); Page.LAUNCHER_SETTINGS -> title("Launcher settings","ランチャー設定"); Page.VEHICLE_SETTINGS -> title("Audio","オーディオ"); Page.DIAGNOSTICS -> title("Diagnostics","診断"); Page.INTERACTION -> actionTrail.last().title.uppercase(java.util.Locale.ROOT); Page.RADIO -> title("Radio","ラジオ"); Page.RADIO_SETTINGS -> title("Radio settings","ラジオ設定"); Page.PHONE_LINK -> title("Link Phone","スマートフォン"); Page.BT_SETTINGS -> title("Phone settings","電話設定"); Page.BT_MUSIC -> title("Bluetooth audio","Bluetoothオーディオ"); Page.BT_DEVICES -> title("Select phone","電話機選択"); Page.BT_PHONE -> title("Telephone","電話"); Page.BT_CONTACTS -> title("Phone book","電話帳"); Page.BT_RECENTS -> title("Call log","履歴"); else -> "" })
+        if(page!=Page.PROJECTION && page!=Page.HOME) header(when(page) { Page.HOME -> title("Crown","クラウン"); Page.CLIMATE -> title("Climate","エアコン"); Page.APPS -> title("Apps","アプリ"); Page.HEADUNIT_AUDIO -> title("Audio","オーディオ"); Page.EQUALIZER -> title("Audio","オーディオ"); Page.SOUND_FIELD -> title("Audio","オーディオ"); Page.SOURCE_LEVELS -> title("Source levels","音量バランス"); Page.SUBWOOFER -> title("Audio","オーディオ"); Page.DSP_SETTINGS -> title("DSP controls","DSP設定"); Page.DISPLAY_SETTINGS -> title("Display","ディスプレイ"); Page.CONNECTIVITY -> title("Connectivity","接続"); Page.SETTINGS -> title("Settings","設定"); Page.LAUNCHER_SETTINGS -> title("Launcher settings","ランチャー設定"); Page.VEHICLE_SETTINGS -> title("Audio","オーディオ"); Page.DIAGNOSTICS -> title("Diagnostics","診断"); Page.INTERACTION -> actionTrail.last().title.uppercase(java.util.Locale.ROOT); Page.RADIO -> title("Radio","ラジオ"); Page.RADIO_SETTINGS -> title("Radio settings","ラジオ設定"); Page.PHONE_LINK -> title("Link Phone","スマートフォン"); Page.BT_SETTINGS -> title("Phone settings","電話設定"); Page.BT_MUSIC -> title("Bluetooth audio","Bluetoothオーディオ"); Page.NOW_PLAYING -> if(MediaRepository.get(this).phoneLabel()=="Android Auto") "Android Auto Now Playing" else "CarPlay Now Playing"; Page.BT_DEVICES -> title("Select phone","電話機選択"); Page.BT_PHONE -> title("Telephone","電話"); Page.BT_CONTACTS -> title("Phone book","電話帳"); Page.BT_RECENTS -> title("Call log","履歴"); else -> "" })
         if(page in listOf(Page.EQUALIZER,Page.SOUND_FIELD,Page.VEHICLE_SETTINGS,Page.SUBWOOFER))
             AudioTabs.place(this,surface,fonts,page.name) { show(Page.valueOf(it),tab=true) }
         when(page) {
-            Page.HEADUNIT_AUDIO, Page.EQUALIZER, Page.SOUND_FIELD, Page.SOURCE_LEVELS, Page.SUBWOOFER, Page.DISPLAY_SETTINGS, Page.CONNECTIVITY -> { headunitPages=HeadunitPages(this,surface,fonts,page.name,{ show(Page.valueOf(it)) },::blankScreen,::openAction).also { it.build(); it.attach() } }
+            Page.HEADUNIT_AUDIO, Page.EQUALIZER, Page.SOUND_FIELD, Page.SOURCE_LEVELS, Page.SUBWOOFER, Page.DSP_SETTINGS, Page.DISPLAY_SETTINGS, Page.CONNECTIVITY -> { headunitPages=HeadunitPages(this,surface,fonts,page.name,{ show(Page.valueOf(it)) },::blankScreen,::openAction).also { it.build(); it.attach() } }
             Page.INTERACTION -> { actionView=ActionScreenView(this,surface,fonts,actionTrail.last(),::submitAction,::navigateBack).also { it.build() } }
             Page.HOME -> home()
-            Page.RADIO, Page.RADIO_SETTINGS, Page.PHONE_LINK, Page.BT_MUSIC, Page.BT_DEVICES, Page.BT_PHONE, Page.BT_CONTACTS, Page.BT_RECENTS, Page.BT_SETTINGS -> {
+            Page.RADIO, Page.RADIO_SETTINGS, Page.PHONE_LINK, Page.NOW_PLAYING, Page.BT_MUSIC, Page.BT_DEVICES, Page.BT_PHONE, Page.BT_CONTACTS, Page.BT_RECENTS, Page.BT_SETTINGS -> {
                 mediaPages=MediaPages(this,surface,fonts,page.name,{ show(Page.valueOf(it)) },::navigateBack,{ show(Page.valueOf(it),tab=true) },::openAction).also { it.build(); it.attach() }
                 strip()
             }
-            Page.PROJECTION -> { surface.place(if(EmulatorPreview.enabled) ProjectionPreviewView(this) { show(Page.HOME) } else ProjectionHostView(this),0,0,1280,632); strip() }
+            Page.PROJECTION -> {
+                val previewPhase=if(EmulatorPreview.enabled)intent.getStringExtra("preview-projection-phase")?.let { value ->
+                    runCatching { dev.crown.headunit.projection.ProjectionPhase.valueOf(value) }.getOrNull()
+                } else null
+                val previewNotice=if(EmulatorPreview.enabled && intent.getBooleanExtra("preview-auto-pairing",false))dev.crown.headunit.projection.AutoPairingReadiness.SETUP
+                    else if(EmulatorPreview.enabled && intent.hasExtra("preview-phone-capability"))
+                    dev.crown.headunit.projection.ProjectionPhoneFeedback.fromCapability(intent.getIntExtra("preview-phone-capability",1))?.message else null
+                val host=if(EmulatorPreview.enabled && previewNotice==null && (previewPhase==dev.crown.headunit.projection.ProjectionPhase.CONNECTED || (previewPhase==null && !intent.getBooleanExtra("preview-connecting",false)))) ProjectionPreviewView(this) { show(Page.HOME) }
+                    else ProjectionHostView(this,preview=EmulatorPreview.enabled).apply {
+                        if(previewPhase!=null)renderState(dev.crown.headunit.projection.ProjectionState(1,
+                            if(intent.getBooleanExtra("preview-auto-pairing",false))dev.crown.headunit.projection.ProjectionTransport.AUTO_USB else dev.crown.headunit.projection.ProjectionTransport.CARPLAY_WIFI,previewPhase,
+                            if(previewPhase==dev.crown.headunit.projection.ProjectionPhase.FAILED)dev.crown.headunit.projection.ProjectionFailure(dev.crown.headunit.projection.ProjectionPhase.NEGOTIATING,"Phone did not respond") else null,
+                            phoneMessage=previewNotice))
+                    }
+                surface.place(host,0,0,1280,632); strip()
+            }
             Page.APPS -> { appDrawer(); strip() }; Page.CLIMATE -> climate(); Page.SETTINGS -> settings(); Page.LAUNCHER_SETTINGS -> launcherSettings(); Page.VEHICLE_SETTINGS -> vehicleSettings(); Page.DIAGNOSTICS -> diagnostics()
         }
         if(page==Page.DIAGNOSTICS) statusLabel=label(connectionStatus,66,668,1148,30,18f)
@@ -199,7 +293,7 @@ class MainActivity : Activity() {
     }
     private fun header(title: String) {
         if(page!=Page.HOME) button("",24,9,80,72,R.drawable.climate_back,flat=true,description="Back") { navigateBack() }
-        if(page!=Page.HOME) label(if(page==Page.PHONE_LINK || page.name.startsWith("BT_")) title.uppercase(java.util.Locale.ROOT) else title,120,9,if(page.name.startsWith("BT_") || page==Page.INTERACTION) 1000 else 330,72,if(page==Page.LAUNCHER_SETTINGS || page==Page.INTERACTION) 36f else 40f,gradient=true).setOnLongClickListener { show(Page.DIAGNOSTICS); true }
+        if(page!=Page.HOME) label(if(page==Page.PHONE_LINK || page.name.startsWith("BT_")) title.uppercase(java.util.Locale.ROOT) else title,120,9,if(page.name.startsWith("BT_") || page==Page.NOW_PLAYING || page==Page.INTERACTION) 1000 else 330,72,if(page==Page.LAUNCHER_SETTINGS || page==Page.INTERACTION) 36f else 40f,gradient=true).apply { if(page==Page.NOW_PLAYING)tag="projection-now-playing-title" }.setOnLongClickListener { show(Page.DIAGNOSTICS); true }
         if(page==Page.CLIMATE) {
             label(title("Outside","外気温"),480,9,98,72,if(japaneseTitles()) 28f else 26f)
             val outside=AmbientReadout(this,fonts,210,72)
@@ -231,7 +325,7 @@ class MainActivity : Activity() {
         val linkedPhone=tile("BT AUDIO",0,0) {
             val media=MediaRepository.get(this)
             when {
-                media.projectionConnected->show(Page.PROJECTION)
+                media.projectionConnected->show(Page.NOW_PLAYING)
                 media.bluetooth.phone.active->show(Page.BT_PHONE)
                 media.choosePhone(PhoneMode.BLUETOOTH)->show(Page.BT_MUSIC)
             }
@@ -250,7 +344,7 @@ class MainActivity : Activity() {
             linkedPhone.visibility=if(connected)View.VISIBLE else View.GONE
             linkPhone.visibility=if(connected)View.VISIBLE else View.GONE
             linkedPhone.displayLabel=if(media.projectionConnected)media.phoneLabel() else "BT AUDIO"
-            linkedPhone.contentDescription=if(media.projectionConnected) "Open ${media.phoneLabel()}" else "Open Bluetooth audio"
+            linkedPhone.contentDescription=if(media.projectionConnected) "Open ${media.phoneLabel()} Now Playing" else "Open Bluetooth audio"
         }
         refreshHomePhone?.invoke()
     }
@@ -311,7 +405,7 @@ class MainActivity : Activity() {
         val modes=listOf(Airflow.FACE to R.drawable.climate_face,Airflow.FACE_FEET to R.drawable.climate_face_feet,Airflow.FEET to R.drawable.climate_feet,Airflow.FEET_WINDSHIELD to R.drawable.climate_feet_defrost)
         for ((index,entry) in modes.withIndex()) {
             val b=button("",440+index*198,299,178,116,entry.second,hardware=true,description="Airflow ${entry.first.name.lowercase().replace('_',' ')}") { act(VehicleAction.SelectAirflow(entry.first)) }
-            renderers.add { b.selectedState=it.airflow==entry.first; b.actionAvailable=if(live) (source as? FytVehicleSource)?.airflowWritable==true else source.writable }
+            renderers.add { b.airflowFeedback(it,entry.first); b.actionAvailable=if(live) (source as? FytVehicleSource)?.airflowWritable==true else source.writable }
         }
         surface.place(FanDivider(this),180,455,920,50)
         for ((index,level) in listOf(1,2,3,4,7).withIndex()) {
@@ -370,13 +464,8 @@ class MainActivity : Activity() {
         button("Android settings",100,460,1080,110) { runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) }.onFailure { toast("Settings app unavailable") } }
     }
     private fun blankScreen() {
-        headunitPages?.close(); mediaPages?.close()
-        blankPreviousBrightness=window.attributes.screenBrightness
-        window.attributes=window.attributes.apply { screenBrightness=0.001f }
-        setContentView(View(this).apply {
-            setBackgroundColor(android.graphics.Color.BLACK); contentDescription="Screen off; tap to return"; isClickable=true
-            setOnClickListener { show(page) }
-        })
+        if(!dev.crown.headunit.headunit.HeadunitRepository.get(this).screenOff())
+            toast("Panel control unavailable; check the headunit connection")
     }
     private fun launcherSettings() {
         val rows=android.widget.LinearLayout(this).apply { orientation=android.widget.LinearLayout.VERTICAL }
@@ -424,6 +513,7 @@ class MainActivity : Activity() {
         val selected=packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName==packageName
         if(selected) information("Default launcher","Toyota Launcher is your Home app")
         else navigation("Default launcher","Choose your Home app") { chooseHome() }
+        navigation("Diagnostics","Device information and log snapshots") { show(Page.DIAGNOSTICS) }
         val scroll=android.widget.ScrollView(this).apply {
             clipChildren=true; clipToPadding=true; CrownControlStyle.scroll(this)
             addView(rows,android.widget.FrameLayout.LayoutParams(-1,-2))
@@ -458,7 +548,16 @@ class MainActivity : Activity() {
         diagnosticLabel=label("",66,402,1148,42,22f)
         label("IS300 event controls use vehicle feedback; no settings are sent on reconnect.",66,453,1148,36,22f)
         label("Phone receiver: ${if(dev.crown.headunit.projection.ProjectionService.stockDisabled(this)) "stock Car Link disabled" else "one-time ADB setup needed"}",66,493,1148,36,22f)
-        label("Navigation prompt adjustment is unverified and hidden; details in Copy report.",66,533,1148,36,22f)
+        lateinit var saveLogs:CrownButton
+        saveLogs=button("Save log snapshot",66,533,1060,52) {
+            saveLogs.isEnabled=false
+            dev.crown.headunit.projection.ProjectionDiagnostics.saveSnapshot(this) { result ->
+                if(!isDestroyed) {
+                    saveLogs.isEnabled=true
+                    toast(if(result.isSuccess) "Log snapshot saved" else "Could not save log snapshot")
+                }
+            }
+        }
         button("Climate popup",66,599,500,64,indicator=true,description="Climate popup") {
             if(!Settings.canDrawOverlays(this)) {
                 startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,android.net.Uri.parse("package:$packageName")))

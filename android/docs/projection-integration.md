@@ -1,5 +1,8 @@
 # Native receiver integration gate
 
+Current connection policy and recovery: [event-driven coordinator](projection-coordinator.md).
+Earlier polling and local-only hotspot descriptions below document pre-refactor evidence.
+
 ## Source levels and native navigation — installed service trace, 9 October 2026
 
 Inspected the actual `teyes-ms-installed.apk`, extracted under
@@ -40,11 +43,12 @@ the navigation mix path, separately from source 6 media.
 
 FYT also exposes an explicit navigation-active signal: module 0 command
 **157 `[1/0]`**, dispatched by `s0/i` to `e/f.j`, updates the navigation-active
-timer/state and recalculates audio. Crown currently sends voice command 156
-and call command 159, but its projection navigation handler only requests
-Android `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK`; it does not send command 157.
-This is a concrete remaining integration path to verify with real projected
-prompts. Do not claim separate CarPlay prompt trim/mixing works yet. Mode 10
+timer/state and recalculates audio. The October 9 implementation only requested
+Android navigation focus. The October 11 OEM-parity update now sends 157 and
+retains the factory three-second mixer-release grace, allowing prompts over FM
+without changing the selected source. See the audio state machine in
+[projection-coordinator.md](projection-coordinator.md). Separate CarPlay prompt
+trim and audible mixing still need a real amplifier/phone check. Mode 10
 does participate in the Java music-ducking branch when FYT's navigation flag
 is active, but the native receiver's prompt stream and audible separation
 still require a live test.
@@ -61,7 +65,7 @@ control-flow warnings; corroborating setters, mode mapping, package detection
 and the simple `b0` helper above are independently readable. No new navigation
 routing commands were sent to the physical unit during this investigation.
 
-The implementation replaces Car Link's visible UI and reuses its installed native engine. The initial APK-only takeover gate failed. The user subsequently authorized continuing with one-time ADB provisioning to disable the OEM Java frontend. Root and factory APK replacement have not been used. Wired CarPlay has passed live testing. Automatic wireless CarPlay setup is implemented from the installed APK trace and awaits a combined phone test; Android Auto is not yet implemented.
+The implementation replaces Car Link's visible UI and reuses its installed native engine. The initial APK-only takeover gate failed. The user subsequently authorized continuing with one-time ADB provisioning to disable the OEM Java frontend. Root and factory APK replacement have not been used. Wired CarPlay has passed live testing. Wireless CarPlay passed a live phone test with ordinary Wi-Fi explicitly disabled before AP startup; automatic APK Wi-Fi switching is being verified; Wired and wireless Android Auto are now implemented; see [its implementation and emulator evidence](android-auto.md). Real Android phone sessions over USB and wireless remain unverified.
 
 ## Live evidence — 8 October 2026
 
@@ -137,4 +141,39 @@ The installed `com.syu.carlink` version 2.25.1023.1625 (version code 2125102316)
 
 Crown now automatically reserves a local-only hotspot, passes the actual network credentials to the same native receiver, supplies FYT Bluetooth identity, and starts the wireless session when the paired phone is connected and CarPlay is the chosen phone mode. It releases the hotspot when leaving CarPlay mode and clears readiness after hotspot loss. Credentials are not logged. Android location permission is requested from Link Phone and the choice continues after permission is granted. Android 10 also requires the system location switch for this public hotspot API.
 
-The OEM package has privileged tethering permissions; Crown uses the ordinary-app local-only hotspot API. Receiver acceptance of its generated credentials, AP band/channel handling, phone pairing, wireless video/audio, and reconnect behavior remain unverified on the headunit. Wired playback is not evidence that these wireless steps passed. The headunit went offline before this wireless build was installed; the updated APK has been built and emulator checked only.
+The OEM package has privileged tethering permissions; Crown uses the ordinary-app local-only hotspot API. Live testing confirmed wireless CarPlay connects when ordinary Wi-Fi is explicitly disabled first. Automated Wi-Fi switching/restoration and repeated mode switching still require verification of the updated build. See the live findings below.
+
+## Live wireless CarPlay findings (2026-10-10)
+
+On the CC3L, starting the local-only hotspot while ordinary Wi-Fi remained enabled
+reached Bluetooth/iAP2 authentication but did not establish a CarPlay video session.
+The stock CarLink app connected successfully. Repeating Crown's connection with
+ordinary Wi-Fi explicitly disabled first also connected successfully, as confirmed
+on the headunit by the user. Starting the discovery daemon alone did not fix it.
+
+`WirelessHotspot` now disables ordinary Wi-Fi, waits for the disabled state, and then
+starts the projection hotspot. Leaving projection releases that hotspot and restores
+Wi-Fi when Crown switched it off. Native receiver recovery follows the stock app's
+`sys.fyt.carplay` restart sequence. Apple computer USB devices no longer count as
+projection phones, and video socket shutdown wakes a blocked accept so reconnects
+can bind the socket again.
+
+The sideloaded headunit APK intentionally targets API 28 while compiling against API
+35. Android 10 rejects ordinary-app `WifiManager.setWifiEnabled` calls from apps
+targeting API 29 or newer; this compatibility target enables the Wi-Fi transition
+without root, a second APK, or manual ADB commands. See the
+[Android Wi-Fi API contract](https://developer.android.com/reference/android/net/wifi/WifiManager#setWifiEnabled(boolean)).
+This build targets the Android 10 FYT headunit rather than Google Play distribution.
+
+The connection screen immediately displays CONNECTING when projection is selected,
+including during receiver and network preparation, and uses the launcher's striped
+background, Noto Sans JP typography, and yellow gradient heading. Emulator inspection:
+`adb shell am start -n dev.crown.headunit/.MainActivity --es preview-page PROJECTION --ez preview-connecting true`.
+
+## Current connection reliability and transition trace
+
+Wireless connection has succeeded, but subsequent live use showed intermittent
+automatic connection and repeated mode switching. See [BT → wireless CarPlay: current
+implementation](bt-to-carplay.md) for the complete startup/teardown sequence, native
+commands, timeouts, confirmed observations, and recovery gaps. Successful individual
+sessions do not establish that automatic reconnection is reliable.

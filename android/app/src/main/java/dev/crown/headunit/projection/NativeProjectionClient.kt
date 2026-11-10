@@ -4,10 +4,19 @@ import android.os.IBinder
 import android.os.Parcel
 
 /** Stock native backend remains installed; no root, Toolkit transport or package replacement. */
-class NativeProjectionClient {
-    private val binder: IBinder = Class.forName("android.os.ServiceManager")
-        .getMethod("getService",String::class.java).invoke(null,ProjectionProtocol.SERVICE) as? IBinder
-        ?: error("CarplayServer is unavailable or inaccessible")
+class NativeProjectionClient private constructor(private val binder:IBinder):AutoCloseable {
+    constructor():this(findBinder() ?: error("CarplayServer unavailable"))
+    private var death:IBinder.DeathRecipient?=null
+    fun onDeath(callback:()->Unit) {
+        death?.let { binder.unlinkToDeath(it,0) }
+        death=IBinder.DeathRecipient(callback).also { binder.linkToDeath(it,0) }
+    }
+    override fun close() { death?.let { runCatching { binder.unlinkToDeath(it,0) } }; death=null }
+    fun applyAudioOff() {
+        val properties=Class.forName("android.os.SystemProperties")
+        val value=properties.getMethod("get",String::class.java,String::class.java).invoke(null,"persist.lsec.cp.audiooff","0") as String
+        properties.getMethod("set",String::class.java,String::class.java).invoke(null,"sys.lsec.cp.audiooff",value)
+    }
     init { check(binder.interfaceDescriptor==ProjectionProtocol.DESCRIPTOR) { "Unexpected receiver interface" } }
     fun command(command:Int,vararg values:Int):Int {
         val data=Parcel.obtain(); val reply=Parcel.obtain()
@@ -45,14 +54,64 @@ class NativeProjectionClient {
         } finally { data.recycle(); reply.recycle() }
     }
     fun state()=command(ProjectionProtocol.STATE)
-    fun configure(viewport:ProjectionViewport) {
-        check(state()==0) { "Disconnect phone before changing its viewport" }
-        check(command(201,0)>=0) { "Receiver stop failed" }
-        check(command(220)>=0) { "Receiver uninitialize failed" }
-        check(command(218,*viewport.arguments())>=0) { "Viewport configuration failed" }
-        check(command(214,1)>=0) { "RHD configuration failed" }
-        check(command(219)>=0) { "Receiver initialize failed" }
-        check(command(223,0)>=0) { "Day-mode configuration failed" }
+    fun configure(viewport:ProjectionViewport,driverSide:Int=0,branding:NativeProjectionBranding?=null,
+        warning:(String)->Unit={}) {
+        NativeReceiverConfiguration({ code,values -> command(code,*values) },Thread::sleep,
+            branding?.let { { setBranding(it) } },warning).configure(viewport.arguments(),driverSide)
+    }
+    /** Exact OEM 213 order: label, PNG pathname, width, height (strings precede integers). */
+    fun setBranding(branding:NativeProjectionBranding):Int {
+        check(java.io.File(branding.path).isFile) { "CarPlay branding PNG unavailable" }
+        val data=Parcel.obtain(); val reply=Parcel.obtain()
+        try {
+            data.writeInterfaceToken(ProjectionProtocol.DESCRIPTOR)
+            data.writeString(branding.label); data.writeString(branding.path)
+            data.writeInt(branding.width); data.writeInt(branding.height)
+            check(binder.transact(ProjectionProtocol.transaction(213),data,reply,0)) { "Receiver rejected command 213" }
+            check(reply.dataAvail()>=4) { "Missing result for command 213" }
+            return reply.readInt()
+        } finally { data.recycle(); reply.recycle() }
+    }
+    /** Do not use for warm-up, wireless requests, or adopting an already running session. */
+    fun startPreflight():NativeStartPreflight {
+        val properties=Class.forName("android.os.SystemProperties")
+        val enabled=properties.getMethod("getInt",String::class.java,Int::class.javaPrimitiveType)
+            .invoke(null,"sys.fyt.carplay",0) as Int
+        val data=Parcel.obtain(); val reply=Parcel.obtain()
+        try {
+            data.writeInterfaceToken(ProjectionProtocol.DESCRIPTOR); data.writeInt(0)
+            // OEM f.c.f returns -1 for an unsupported transaction; c.i normalizes it to 129.
+            // A missing reply or Binder exception still indicates a real transport failure.
+            val result=if(!binder.transact(ProjectionProtocol.transaction(227),data,reply,0)) -1 else {
+                check(reply.dataAvail()>=4) { "Missing result for command 227" }
+                reply.readInt()
+            }
+            return NativeStartPreflight.evaluate(enabled==1,result)
+        } finally { data.recycle(); reply.recycle() }
+    }
+    fun bluetoothState(state:String):Int {
+        val bundle=android.os.PersistableBundle().apply { putString("_btcmd",state) }
+        val data=Parcel.obtain(); val reply=Parcel.obtain()
+        try {
+            data.writeInterfaceToken(ProjectionProtocol.DESCRIPTOR); data.writeInt(1); bundle.writeToParcel(data,0)
+            check(binder.transact(ProjectionProtocol.transaction(229),data,reply,0)); check(reply.dataAvail()>=4)
+            return reply.readInt()
+        } finally { data.recycle(); reply.recycle() }
+    }
+    fun bluetoothBytes(bytes:ByteArray):Int {
+        require(bytes.size in 1..65536)
+        val data=Parcel.obtain(); val reply=Parcel.obtain()
+        try {
+            data.writeInterfaceToken(ProjectionProtocol.DESCRIPTOR); data.writeInt(bytes.size); data.writeByteArray(bytes)
+            check(binder.transact(ProjectionProtocol.transaction(230),data,reply,0)); check(reply.dataAvail()>=4)
+            return reply.readInt()
+        } finally { data.recycle(); reply.recycle() }
+    }
+    companion object {
+        private fun findBinder():IBinder?=Class.forName("android.os.ServiceManager")
+            .getMethod("getService",String::class.java).invoke(null,ProjectionProtocol.SERVICE) as? IBinder
+        /** Missing Binder permits bootstrap; explicit lookup/descriptor errors never trigger it. */
+        fun find():NativeProjectionClient?=findBinder()?.let(::NativeProjectionClient)
     }
 }
 

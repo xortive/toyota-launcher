@@ -1,0 +1,11 @@
+{
+  "scope": "Synthetic volume UI/model; no physical knob/audio writes or live maximum discovery",
+  "debug_apk_sha256": "46e61e9545a4d915c41bffa9faa2fc753f9bd85655ba18fd9f705ff4d7a6423b",
+  "known_ranges": [
+    31,
+    36,
+    40
+  ],
+  "unknown_maximum_37_usable": true,
+  "relative_commands_only": true
+}

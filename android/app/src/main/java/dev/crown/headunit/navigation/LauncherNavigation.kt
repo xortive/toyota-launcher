@@ -1,25 +1,28 @@
 package dev.crown.headunit.navigation
 
-enum class Page { HOME, APPS, PROJECTION, PHONE_LINK, RADIO, RADIO_SETTINGS, BT_MUSIC, BT_DEVICES, BT_PHONE, BT_CONTACTS, BT_RECENTS, BT_SETTINGS, HEADUNIT_AUDIO, EQUALIZER, SOUND_FIELD, SOURCE_LEVELS, SUBWOOFER, DISPLAY_SETTINGS, CONNECTIVITY, CLIMATE, SETTINGS, LAUNCHER_SETTINGS, VEHICLE_SETTINGS, DIAGNOSTICS, INTERACTION }
+enum class Page { HOME, APPS, PROJECTION, PHONE_LINK, NOW_PLAYING, RADIO, RADIO_SETTINGS, BT_MUSIC, BT_DEVICES, BT_PHONE, BT_CONTACTS, BT_RECENTS, BT_SETTINGS, HEADUNIT_AUDIO, EQUALIZER, SOUND_FIELD, SOURCE_LEVELS, SUBWOOFER, DSP_SETTINGS, DISPLAY_SETTINGS, CONNECTIVITY, CLIMATE, SETTINGS, LAUNCHER_SETTINGS, VEHICLE_SETTINGS, DIAGNOSTICS, INTERACTION }
 
 /** Inventory of in-app routes. Android settings, dialogs and launched apps are external. */
 object NavigationInventory {
     val audioTabs=setOf(Page.EQUALIZER,Page.SOUND_FIELD,Page.VEHICLE_SETTINGS,Page.SUBWOOFER)
     val phoneTabs=setOf(Page.BT_MUSIC,Page.BT_PHONE,Page.BT_CONTACTS,Page.BT_RECENTS,Page.BT_SETTINGS)
     private val phoneMenus=phoneTabs-Page.BT_MUSIC+Page.BT_DEVICES
-    private val strips=phoneTabs+setOf(Page.APPS,Page.PROJECTION,Page.PHONE_LINK,Page.RADIO,Page.RADIO_SETTINGS,Page.BT_DEVICES)
+    private val strips=phoneTabs+setOf(Page.APPS,Page.PROJECTION,Page.PHONE_LINK,Page.NOW_PLAYING,Page.RADIO,Page.RADIO_SETTINGS,Page.BT_DEVICES)
     private val headers=Page.entries.toSet()-setOf(Page.HOME,Page.PROJECTION,Page.HEADUNIT_AUDIO)
     val routes:Map<Page,Set<Page>> = Page.entries.associateWith { from -> buildSet {
         when(from) {
-            Page.HOME->addAll(setOf(Page.APPS,Page.PHONE_LINK,Page.RADIO,Page.CLIMATE,Page.SETTINGS,Page.BT_MUSIC,Page.BT_PHONE,Page.PROJECTION))
+            Page.HOME->addAll(setOf(Page.APPS,Page.PHONE_LINK,Page.RADIO,Page.CLIMATE,Page.SETTINGS,Page.BT_MUSIC,Page.BT_PHONE,Page.PROJECTION,Page.NOW_PLAYING))
             Page.APPS->addAll(setOf(Page.RADIO,Page.EQUALIZER))
             Page.SETTINGS->addAll(setOf(Page.EQUALIZER,Page.DISPLAY_SETTINGS,Page.CONNECTIVITY,Page.LAUNCHER_SETTINGS))
-            Page.PHONE_LINK->addAll(setOf(Page.BT_MUSIC,Page.BT_DEVICES,Page.PROJECTION))
+            Page.PHONE_LINK->addAll(setOf(Page.BT_MUSIC,Page.BT_DEVICES,Page.PROJECTION,Page.NOW_PLAYING))
+            Page.NOW_PLAYING->addAll(setOf(Page.HOME,Page.PROJECTION,Page.EQUALIZER))
             Page.BT_MUSIC->addAll(setOf(Page.BT_DEVICES,Page.BT_SETTINGS,Page.EQUALIZER))
             Page.BT_SETTINGS->add(Page.BT_DEVICES)
             Page.RADIO->add(Page.RADIO_SETTINGS)
             Page.CONNECTIVITY->addAll(setOf(Page.BT_DEVICES,Page.PHONE_LINK))
             Page.HEADUNIT_AUDIO->add(Page.EQUALIZER)
+            Page.SUBWOOFER->add(Page.DSP_SETTINGS)
+            Page.DSP_SETTINGS->add(Page.INTERACTION)
             else->Unit
         }
         if(from in setOf(Page.RADIO,Page.RADIO_SETTINGS,Page.PHONE_LINK,Page.BT_DEVICES,Page.BT_PHONE,Page.BT_CONTACTS,Page.BT_RECENTS,Page.BT_SETTINGS,Page.EQUALIZER,Page.LAUNCHER_SETTINGS)) add(Page.INTERACTION)
@@ -36,11 +39,13 @@ object NavigationInventory {
     fun parent(page:Page):Page=when(page) {
         Page.EQUALIZER,Page.SOUND_FIELD,Page.VEHICLE_SETTINGS,Page.SUBWOOFER,Page.DISPLAY_SETTINGS,Page.CONNECTIVITY,Page.LAUNCHER_SETTINGS,Page.DIAGNOSTICS->Page.SETTINGS
         Page.SOURCE_LEVELS->Page.EQUALIZER
+        Page.DSP_SETTINGS->Page.SUBWOOFER
         Page.RADIO_SETTINGS->Page.RADIO
         Page.BT_SETTINGS->Page.BT_MUSIC
         Page.BT_DEVICES->Page.BT_SETTINGS
         Page.BT_CONTACTS,Page.BT_RECENTS->Page.BT_PHONE
         Page.BT_MUSIC,Page.BT_PHONE,Page.PROJECTION->Page.PHONE_LINK
+        Page.NOW_PLAYING->Page.HOME
         else->Page.HOME
     }
 }
