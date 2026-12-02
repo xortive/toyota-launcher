@@ -1,4 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <!-- Guards Crown's own broadcasts (USB permission results) from other apps on API 26-32. -->
+    <permission android:name="dev.crown.headunit.permission.INTERNAL" android:protectionLevel="signature" />
+    <uses-permission android:name="dev.crown.headunit.permission.INTERNAL" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />

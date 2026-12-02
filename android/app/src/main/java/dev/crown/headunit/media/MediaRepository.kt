@@ -121,6 +121,8 @@ class MediaRepository private constructor(private val context:Context) {
     private val contactsBuffer=BoundedTransfer<Contact>(10000)
     private val historyBuffer=BoundedTransfer<RecentCall>(5000)
     private val timeout=Runnable { finishSync("Sync did not complete. Allow contacts and call history sharing on your phone, then retry.") }
+    private var syncStarted=0L
+    private var syncDeadline=0L
     private val system:FytModule=FytModule(context,0,listOf(0),{ _,ints,_->
         val actual=AudioSource.entries.firstOrNull { it.fytId==ints?.firstOrNull() }
         if(actual!=null && !policy.calling && actual!=policy.selected) {
@@ -172,8 +174,9 @@ class MediaRepository private constructor(private val context:Context) {
                 }
             }
         }
+        // Below API 33 the receiver requires Crown's signature permission; the USB PendingIntent is sent with Crown's identity.
         if(Build.VERSION.SDK_INT>=33) context.registerReceiver(receiver,IntentFilter("dev.crown.headunit.USB_IDENTITY"),Context.RECEIVER_NOT_EXPORTED)
-        else @Suppress("UnspecifiedRegisterReceiverFlag") context.registerReceiver(receiver,IntentFilter("dev.crown.headunit.USB_IDENTITY"))
+        else @Suppress("UnspecifiedRegisterReceiverFlag") context.registerReceiver(receiver,IntentFilter("dev.crown.headunit.USB_IDENTITY"),INTERNAL_PERMISSION,null)
         val usbReceiver=object:BroadcastReceiver() {
             override fun onReceive(context:Context,intent:Intent) { usbChanged(); notifyChanged() }
         }
@@ -191,14 +194,20 @@ class MediaRepository private constructor(private val context:Context) {
     private val dispatchChange=Runnable { changePending=false; observers.toList().forEach { it() } }
     /** Changes raised before the main loop's next turn reach observers in one pass. */
     private fun notifyChanged() { if(changePending)return; changePending=true; main.post(dispatchChange) }
-    private class PhoneDisplay(val phone:PhoneState,val contacts:List<Contact>,val display:PhoneState)
-    @Volatile private var displayMemo:PhoneDisplay?=null
+    private class CallerNames(val number:String?,val otherNumber:String?,val contacts:List<Contact>,val name:String?,val otherName:String?)
+    @Volatile private var callerMemo:CallerNames?=null
     private var publishedPhone:PhoneState?=null
-    /** Caller names resolve against up to 10,000 contacts, so the result is reused until the call state or contact list changes. */
+    /**
+     * Caller names resolve against up to 10,000 contacts, so names are reused until a call number or the contact list
+     * changes. Every other field, such as the per-second elapsedMillis, comes from the current call state.
+     */
     fun phoneDisplay():PhoneState {
-        val s=bluetooth
-        displayMemo?.takeIf { it.phone==s.phone && it.contacts===s.contacts }?.let { return it.display }
-        return s.phone.resolveCallers(s.contacts.map { it.name to it.number }).also { displayMemo=PhoneDisplay(s.phone,s.contacts,it) }
+        val s=bluetooth; val phone=s.phone
+        val memo=callerMemo?.takeIf { it.number==phone.number && it.otherNumber==phone.otherNumber && it.contacts===s.contacts }
+            ?: phone.resolveCallers(s.contacts.map { it.name to it.number }).let {
+                CallerNames(phone.number,phone.otherNumber,s.contacts,it.callerName,it.otherCallerName).also { names -> callerMemo=names }
+            }
+        return phone.copy(callerName=memo.name,otherCallerName=memo.otherName)
     }
     private fun notifyPhone() {
         val display=phoneDisplay()
@@ -234,13 +243,13 @@ class MediaRepository private constructor(private val context:Context) {
             val number=strings[1].filter { it.isDigit() || it=='+' }.take(64)
             if(number.isNotBlank()) {
                 val contact=Contact(strings[0].ifBlank { number }.take(256),number)
-                contactsBuffer.add(contact)
+                contactsBuffer.add(contact); extendSync()
                 bluetooth=bluetooth.copy(syncMessage="Syncing contacts (${contactsBuffer.size})")
             }
         }
         if(code==35 && historySync && syncAddress==bluetooth.address && strings!=null && strings.size>=3 && ints?.firstOrNull() in 4..6) {
             val record=RecentCall(ints!![0],strings[0].take(256),strings[1].take(64),strings[2].take(64))
-            historyBuffer.add(record)
+            historyBuffer.add(record); extendSync()
         }
         if(code==29 && (contactSync || historySync) && bluetooth.linked && syncAddress==bluetooth.address) {
             val loading=ints?.firstOrNull() in listOf(2,4)
@@ -252,7 +261,7 @@ class MediaRepository private constructor(private val context:Context) {
                     reconcileContactBook()
                     saveCache(); finishSync(when { contactsBuffer.isEmpty()->"No contacts received. Check sharing permission on your phone; saved contacts kept."
                         contactsBuffer.overflowed->"Partial transfer: first 10,000 contacts saved"; else->"Contacts synced" })
-                } else if(historyStage<2) { historyStage++; btCommand(35+historyStage) }
+                } else if(historyStage<2) { historyStage++; extendSync(); btCommand(35+historyStage) }
                 else {
                     if(historyBuffer.isNotEmpty())bluetooth=bluetooth.copy(recents=historyBuffer.toList()); saveCache()
                     finishSync(when { historyBuffer.isEmpty()->"No call history received. Check sharing permission on your phone; saved history kept."
@@ -386,8 +395,15 @@ class MediaRepository private constructor(private val context:Context) {
         contactSync=contacts; historySync=!contacts; syncAddress=bluetooth.address; wasLoading=false; historyStage=0
         contactsBuffer.clear(); historyBuffer.clear()
         bluetooth=bluetooth.copy(syncMessage=if(contacts) "Syncing contacts; allow sharing on your phone" else "Syncing call history; allow sharing on your phone")
-        main.removeCallbacks(timeout); main.postDelayed(timeout,60000)
+        syncStarted=SystemClock.uptimeMillis(); syncDeadline=0L; extendSync()
         btCommand(if(contacts)26 else 35); notifyChanged(); return true
+    }
+    /** A sync gives up SYNC_IDLE_MS after it starts or after its latest entry, and SYNC_LIMIT_MS after it starts at the latest. */
+    private fun extendSync() {
+        val deadline=minOf(SystemClock.uptimeMillis()+SYNC_IDLE_MS,syncStarted+SYNC_LIMIT_MS)
+        // Large phone books deliver thousands of entries; re-arm only when the deadline moves by a second or more.
+        if(deadline-syncDeadline<1000)return
+        syncDeadline=deadline; main.removeCallbacks(timeout); main.postAtTime(timeout,deadline)
     }
     private fun finishSync(message:String) {
         syncGeneration++; previewSync?.let { main.removeCallbacks(it) }; previewSync=null
@@ -617,6 +633,9 @@ class MediaRepository private constructor(private val context:Context) {
         else -> "Link Phone"
     }
     companion object {
+        private const val INTERNAL_PERMISSION="dev.crown.headunit.permission.INTERNAL"
+        private const val SYNC_IDLE_MS=60_000L
+        private const val SYNC_LIMIT_MS=600_000L
         @Volatile private var instance:MediaRepository?=null
         fun get(context:Context):MediaRepository=instance ?: synchronized(this) { instance ?: MediaRepository(context.applicationContext).also { instance=it; it.start() } }
     }

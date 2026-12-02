@@ -4,18 +4,19 @@ Native Kotlin/View implementation of the 1280×720 Toyota Launcher, with vehicle
 
 ## Build
 
-Install JDK 17, Android SDK platform 35 and build tools 35.0.0. Set `JAVA_HOME`, and set `ANDROID_HOME` or create ignored `local.properties` containing `sdk.dir=/path/to/sdk`.
+Install a JDK (JDK 17 recommended; the build targets Java 17), Android SDK platform 35 and build tools 35.0.0. Set `JAVA_HOME`, and set `ANDROID_HOME` or create ignored `local.properties` containing `sdk.dir=/path/to/sdk`.
 
 From the repository root:
 
 ```sh
 python3 scripts/build-vector-assets.py
-python3 scripts/sync-android-assets.py
 cd android
-./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+./gradlew :app:assembleDebug :app:assembleRelease :app:testDebugUnitTest :app:lintDebug
 ```
 
-APK: `app/build/outputs/apk/debug/app-debug.apk`, signed with the local Android debug certificate. Use it on the emulator. The CC3L runs a platform-signed copy produced by `scripts/sign-cc3l-apk.py`; see [projection provisioning](#projection-receiver-integration). Installation neither replaces stock apps nor automatically selects this app as default HOME.
+Gradle's `:app:syncSharedRes` task copies `android/drawable` and the three bundled fonts from `assets/fonts` into `app/build/generated/shared-res` before every build. `versionName` is `0.1.0-<git short hash>`, or `0.1.0` outside a git checkout.
+
+Debug APK: `app/build/outputs/apk/debug/app-debug.apk`, signed with the local Android debug certificate, for the emulator. Release APK: `app/build/outputs/apk/release/app-release-unsigned.apk`. The CC3L runs the release APK after `scripts/sign-cc3l-apk.py` platform-signs it as `app/build/outputs/apk/platform-release/Crown-platform-release.apk`; see [projection provisioning](#projection-receiver-integration). Installation neither replaces stock apps nor automatically selects this app as default HOME.
 
 ```sh
 adb -s emulator-5554 install -r app/build/outputs/apk/debug/app-debug.apk
@@ -95,16 +96,20 @@ One-time provisioning (APK installation is optional if already installed):
 
 ```sh
 python3 scripts/sign-cc3l-apk.py --serial HEADUNIT
-python3 scripts/setup-launcher.py --serial HEADUNIT --apk android/app/build/outputs/apk/platform-debug/Crown-platform-debug.apk
+python3 scripts/setup-launcher.py --serial HEADUNIT --apk android/app/build/outputs/apk/platform-release/Crown-platform-release.apk
 ```
 
-This selects Crown as Home, grants the overlay app-op, exempts it from Android idle cleanup, and disables the OEM Java Car Link package. It preserves that package's files and native engine. `--restore-stock` stops Crown, reenables Car Link, and restores the known CC3L factory launcher; climate/call popup preferences are separate and remain unchanged.
+With `--apk`, the script installs with `adb install --no-streaming -r`, compiles Crown ahead of time with `cmd package compile -m speed -f` (skipped with `--no-compile`) and restarts Crown. Setup then selects Crown as Home, grants the overlay app-op, exempts it from Android idle cleanup, and disables the OEM Java Car Link package. It keeps that package's files and native engine installed. `--restore-stock` stops Crown, re-enables Car Link, and restores the known CC3L factory launcher; climate/call popup preferences are stored separately and stay as they are.
 
-The CC3L now uses a platform-signed Crown APK for privileged hotspot access.
-Future device updates must use the signing helper, which verifies the actual
-firmware certificate. The ordinary debug-signed APK remains for the emulator.
-Changing signing identity requires backing up app data and reinstalling; it is
-not an ordinary `-r` update. See [projection provisioning](docs/projection-coordinator.md).
+The CC3L uses a platform-signed Crown APK for privileged hotspot access.
+Device updates go through the signing helper, which verifies the actual
+firmware certificate. The car runs the non-debuggable release build. Probe
+sessions use the debug build signed with `--variant debug` and installed with
+`adb install --no-streaming -r app/build/outputs/apk/platform-debug/Crown-platform-debug.apk`;
+afterwards reinstall the release build. Both builds share the package, certificate
+and `versionCode`, so either update keeps app data. The ordinary debug-signed APK
+is for the emulator only. Changing signing identity requires backing up app data
+and reinstalling; it is not an ordinary `-r` update. See [projection provisioning](docs/projection-coordinator.md).
 
 ### Expandable climate strip
 
@@ -116,7 +121,7 @@ collapsible controls. Both use a solid background. Menu buttons use 37.8px text 
 
 Settings → Launcher settings → Title language selects English/Japanese page headings and the outside-temperature caption. The selection is saved; Japanese is the default. Control labels retain their existing language.
 
-Launcher settings also holds the phone projection choices. **CarPlay frame rate** selects 60 fps (default) or 30 fps. **Wi-Fi region** picks the country whose 5 GHz channels the projection hotspot uses (default United States); its row shows the region and the resulting channel. Both apply from the next phone connection. See [projection coordinator](docs/projection-coordinator.md) for the channel lists.
+Launcher settings also holds the phone projection and Wi-Fi choices. **CarPlay frame rate** selects 60 fps (default) or 30 fps and applies from the next phone connection. **Wi-Fi region** sets the head unit's Wi-Fi country for all Wi-Fi (default United States); Crown applies it at startup and when it changes, and the projection hotspot uses a 5 GHz channel legal there. Its row shows the region and the resulting channel. See [projection coordinator](docs/projection-coordinator.md) for the channel lists.
 
 Home has no top bar. Its outside-temperature readout sits above the clock/date; Home has no climate control panel. Ambient temperature appears only on Home and Climate. Launcher Settings uses language radio controls and independent climate/call popup switches, plus navigation to Android overlay and default Home configuration. The Settings hub only navigates.
 
@@ -141,7 +146,7 @@ Settings now contains Audio, Display, Connectivity, and Launcher settings. Audio
 
 Display provides current/day/night brightness and a tap-to-return black screen that leaves audio running. CarPlay day/night follows reported vehicle illumination. Connectivity exposes Android Wi-Fi/hotspot setup and Crown's phone/Bluetooth pages. These Android panels remain system settings, rather than replicas of Teyes factory configuration.
 
-The optional Crown volume/mute popup is controlled in Launcher settings and requires display-over-other-apps permission. It reads module 4 volume/mute and dismisses the stock popup using the recovered nonpersistent `VOL_HIDE_UI` command, 0 `[-7]`. Captured callback 25 can precede the stock window, so Crown adds at most three delayed dismissals (50/150/350 ms) while stock visibility remains reported. Each queued command checks that Crown still owns a permitted replacement window; disable, close, disconnect and stock dismissal retire pending attempts. This remains reactive dismissal; a brief OEM frame is possible until live-tested. Without overlay permission or with Crown's popup disabled, the stock volume popup is left alone.
+The optional Crown volume/mute popup is controlled in Launcher settings and requires display-over-other-apps permission. It reads module 4 volume/mute and dismisses the stock popup using the recovered nonpersistent `VOL_HIDE_UI` command, 0 `[-7]`; the factory has no setting that turns its volume bar off. Captured callback 25 can precede the stock window, so Crown hides it at once, then re-checks every 16 ms for the first 144 ms and again at 250 and 400 ms while callback 25 still reports it visible. Each queued command checks that Crown still owns a permitted replacement window; disable, close, disconnect and stock dismissal retire pending attempts. A brief stock frame can still appear on each volume step. Without overlay permission or with Crown's popup disabled, the stock volume popup is left alone.
 
 New headunit command mappings, sound changes and brightness behavior await live testing. The final build passes unit tests/lint and screen checks on the 1280×720 emulator.
 

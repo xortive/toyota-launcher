@@ -13,8 +13,13 @@ __pycache__/
 /android/.kotlin/
 /android/**/build/
 /android/local.properties
-/android/shared-res/
 /android/*.apk
+
+# Signing keys stay outside the repository.
+*.pk8
+*.jks
+*.p12
+*.keystore
 
 # Optional source videos from the preview recorder.
 /docs/media/*.mp4

@@ -27,18 +27,25 @@ class FytProbeService : Service() {
                     if(rawCan) require(command == -1) // Capture never sends a box command.
                     val values=intent.getStringExtra("values")!!.split(',').map { it.toInt() }.toIntArray()
                     require(command in setOf(-1,0,2,3,1000,1008,1009,1030,1042,33,34))
-                    if(command==3) require(values.contentEquals(intArrayOf(40,0)))
-                    if(command==2) {
-                        require(values.size==2)
-                        require(when(values[0]) {
-                            1,2 -> values[1] in 0..14
-                            3 -> values[1] in setOf(1,8)
-                            4,5,6 -> values[1] in 2..12
-                            7 -> values[1] in 40..63
-                            else -> false
-                        })
+                    // Every array written to module 7, including an explicit release, passes the same bounds.
+                    fun checked(array:IntArray):IntArray {
+                        if(command==3) require(array.contentEquals(intArrayOf(40,0)))
+                        if(command==2) {
+                            require(array.size==2)
+                            require(when(array[0]) {
+                                1,2 -> array[1] in 0..14
+                                3 -> array[1] in setOf(1,8)
+                                4,5,6 -> array[1] in 2..12
+                                7 -> array[1] in 40..63
+                                else -> false
+                            })
+                        }
+                        if(command==1030 && array.size>=5 && array[1]==0x84 && array[3]==7) require(array[4] in 40..127)
+                        return array
                     }
-                    if(command==1030 && values.size>=5 && values[1]==0x84 && values[3]==7) require(values[4] in 40..127)
+                    checked(values)
+                    val explicitRelease=intent.getStringExtra("release")?.split(',')?.map { it.toInt() }?.toIntArray()?.let { checked(it) }
+                    if(command==-1) require(explicitRelease==null) // Snapshot-only probes never write.
                     val latest=java.util.concurrent.ConcurrentHashMap<Int,String>()
                     val callback=object : Binder() {
                         override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
@@ -74,7 +81,6 @@ class FytProbeService : Service() {
                         if(command>=0) check(module.transact(1,parcel,null,IBinder.FLAG_ONEWAY))
                         Log.i("CrownProbe","Sent $command: ${values.joinToString()}")
                     } finally { parcel.recycle() }
-                    val explicitRelease=intent.getStringExtra("release")?.split(',')?.map { it.toInt() }?.toIntArray()
                     val releaseValues=explicitRelease ?: when {
                         command in setOf(0,33) && values.getOrNull(1)==1 -> intArrayOf(values[0],0)
                         command==1030 && values.size==5 && values[1] in setOf(0xe0,0xc6,0x3d) && values[4]==1 -> values.copyOf().also { it[4]=0 }

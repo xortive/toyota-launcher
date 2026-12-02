@@ -19,6 +19,11 @@ Terms used below:
   `113` Now Playing).
 - **Coordinator** is `ProjectionCoordinator`, the event-driven state machine that
   owns every phone connection attempt.
+- **Platform-signed** means signed with the CC3L's platform certificate (the public
+  AOSP Android 10 test key), which grants the privileged Wi-Fi permissions the
+  projection hotspot needs.
+- **Probes** are the debug-only test activities and `FytProbeService` under
+  `android/app/src/debug`, driven by scripts such as `capture-canbox.py`.
 
 The dated session log that used to fill this file (11–13 October 2026) is kept
 verbatim in [docs/history/handoff-log-2026-10.md](docs/history/handoff-log-2026-10.md).
@@ -59,7 +64,9 @@ CarPlay reliability and audio on the real car; broader feature work is parked.
   import is excluded at the user's request.
 - **Install state.** Builds after the `634f0c86` bootstrap APK, including the
   audio-focus, metadata and all newer changes, are not recorded as installed on
-  the car. Rebuild and sign before the next car test.
+  the car. Every build installed so far was the debuggable debug build; the next
+  install switches the car to the platform-signed release build (see
+  [Deployment](#deployment)).
 
 ## User requirements to preserve
 
@@ -143,6 +150,7 @@ CarPlay reliability and audio on the real car; broader feature work is parked.
 | Bluetooth phone | Multi-call states and controls, caller-name lookup, per-phone favorites and speed dial, contact-sync policy, Bluetooth power, OEM Bluetooth app access. |
 | Climate | IS300 profiles 3080631/3146167 and Alphard direct airflow profiles; feedback-driven fan and airflow sequences; outside temperature from system module 0 field 40; Crown climate popup replaces the stock popup via command 1009. |
 | DSP (paused) | EQ frequency/Q editing and native saved slots for chips 11–18 with capability gating; C7604 filters/bass/delay/stereo; DU561/C7738 filters, bass, widening, subwoofer cutoffs; C7738 surround and timing. |
+| Release build | The car runs the platform-signed release build: not debuggable, no probes. `versionName` is `0.1.0-<git short hash>` so Diagnostics shows the installed commit. Gradle copies the shared icons and fonts itself (task `:app:syncSharedRes`), so a clean clone builds with Gradle alone. |
 
 Coordinator deadlines: hotspot preparation 15 s; negotiation 60 s without a new
 milestone; 120 s cap per attempt; accessory re-enumeration 10 s; teardown 10 s;
@@ -150,8 +158,9 @@ CarPlay start cooldown 10 s; established wireless CarPlay recovery window 30 s.
 
 ## Next work, in priority order
 
-1. **Car test of the current build.** Build, platform-sign and install the current
-   tree, then run wired and wireless CarPlay with the iPhone. Check:
+1. **Car test of the current build.** Build the tree, then platform-sign and
+   install the release build as in [Deployment](#deployment). Run wired and
+   wireless CarPlay with the iPhone. Check:
    - The hotspot comes up on 5 GHz in the chosen region. Logs record band, channel
      and region.
    - 60 and 30 fps both negotiate after a change made while idle. Look for
@@ -190,11 +199,11 @@ CarPlay start cooldown 10 s; established wireless CarPlay recovery window 30 s.
    - Bluetooth SMS, ringtone selection and contact photos.
    - DSP, using the resume checklist below.
 8. **Structural items raised by the December repository review** (user decision):
-   - A release build that leaves the debug probe activities off the car.
+   - Leaving the emulator preview code (`EmulatorMedia`, `MockVehicleSource`,
+     `ProjectionPreviewView`) out of the release build, as part of giving
+     `MediaRepository` a separate FYT and emulator backend.
    - One shared FYT Toolkit connection instead of about eleven.
    - Splitting `MainActivity` and `ProjectionService`.
-   - A Gradle task replacing the manual `scripts/sync-android-assets.py` step (a
-     clean clone needs it because `android/shared-res` is gitignored).
    - `HeadunitProbeActivity` has no wrapper script.
    - `ProbeTransport.java` in `auto-bridge` ships in the release dex but only the
      debug Android Auto probe uses it.
@@ -218,7 +227,8 @@ DSP resume checklist:
 Resume files: `headunit/DspEffects.kt`, `DspEq.kt`, `DspSubwoofer.kt`,
 `HeadunitState.kt`, `HeadunitRepository.kt`, `ui/HeadunitPages.kt`,
 `MainActivity.kt`, and the debug `DspEffectsProbeActivity.kt` /
-`DspEqProbeActivity.kt` with their scripts.
+`DspEqProbeActivity.kt` with their scripts. DSP probes need the debug build on
+the car (see probe sessions under [Deployment](#deployment)).
 
 ## Verification baseline
 
@@ -259,37 +269,66 @@ start and wake; FYT force-stop cleanup and ignition sleep/wake.
 
 ## Deployment
 
-Run from the repository root. The JDK path is local to this Mac.
+Run from the repository root. JDK 17 is recommended because the build targets
+Java 17; Gradle also runs on newer JDKs. Point `JAVA_HOME` at it, for example
+`~/Library/CrownAndroid/tooling/jdk-17.0.20.1+1/Contents/Home` where that JDK is
+installed. `scripts/build-android.sh` runs the same Gradle tasks.
 
 ```sh
 python3 scripts/build-vector-assets.py
-python3 scripts/sync-android-assets.py
-env JAVA_HOME=/Users/malonso/Library/CrownAndroid/tooling/jdk-17.0.20.1+1/Contents/Home \
+env JAVA_HOME=PATH_TO_JDK_17 \
   android/gradlew -p android :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug
 ```
 
-The car needs the platform-signed APK. The CC3L framework certificate matches the
-public AOSP Android 10 test platform certificate; the helper checks the device's
-certificate before signing. `HEADUNIT` is the head unit's ADB serial. Its IP
-changes with the network: the last recorded address was `172.20.10.11:5555`, and
-several scripts default to `192.168.1.134:5555`.
+The car runs the release build, platform-signed: it is not debuggable and has
+none of the probes. The CC3L framework certificate matches the public AOSP
+Android 10 test platform certificate; the signing helper pulls the device's
+framework certificate and checks it before signing. `HEADUNIT` is the head
+unit's ADB serial. Its IP changes with the network: the last recorded address was
+`172.20.10.11:5555`, and several scripts default to `192.168.1.134:5555`.
 
 ```sh
 python3 scripts/sign-cc3l-apk.py --serial HEADUNIT
-adb -s HEADUNIT install --no-streaming -r android/app/build/outputs/apk/platform-debug/Crown-platform-debug.apk
-python3 scripts/setup-launcher.py --serial HEADUNIT --verify-projection
+python3 scripts/setup-launcher.py --serial HEADUNIT --verify-projection \
+  --apk android/app/build/outputs/apk/platform-release/Crown-platform-release.apk
 ```
 
-Offline signing with the captured framework APK and cached key:
+`sign-cc3l-apk.py` signs `app-release-unsigned.apk` into
+`outputs/apk/platform-release/Crown-platform-release.apk`. With `--apk`,
+`setup-launcher.py` runs `adb install --no-streaming -r`, compiles Crown ahead of
+time with `cmd package compile -m speed -f dev.crown.headunit` (skip with
+`--no-compile`), force-stops Crown so it restarts on the compiled code, then runs
+the read-only projection check.
+
+Probe sessions (`capture-canbox.py`, `probe-airflow.py`, `probe-projection.py`
+and the other scripts that start debug activities) need the debug build. Sign it
+the same way, install it over the car build, run the probes, then put the release
+build back:
+
+```sh
+python3 scripts/sign-cc3l-apk.py --serial HEADUNIT --variant debug
+adb -s HEADUNIT install --no-streaming -r android/app/build/outputs/apk/platform-debug/Crown-platform-debug.apk
+# run the probe scripts
+python3 scripts/setup-launcher.py --serial HEADUNIT --verify-projection \
+  --apk android/app/build/outputs/apk/platform-release/Crown-platform-release.apk
+```
+
+Both builds share the package, the platform certificate and `versionCode` 1, so
+`install -r` in either direction keeps app data.
+
+Offline signing with the captured framework APK and cached key (add
+`--variant debug` for a probe build):
 
 ```sh
 python3 scripts/sign-cc3l-apk.py --framework-apk PATH_TO_CAPTURED_FRAMEWORK_APK \
   --key-directory PATH_TO_CACHED_PLATFORM_KEY_DIRECTORY
 ```
 
-- Never install the ordinary debug APK over the platform-signed car install, and
-  never uninstall to get around a signature mismatch.
-- Signing keys stay outside the repository; never paste them into logs.
+- Never install the ordinary debug-signed APK or the unsigned release APK over
+  the platform-signed car install, and never uninstall to get around a signature
+  mismatch.
+- Signing keys stay outside the repository (`.gitignore` excludes `*.pk8`,
+  `*.jks`, `*.p12` and `*.keystore`); never paste them into logs.
 - `scripts/setup-launcher.py` without `--verify-projection` changes Home,
   permissions and package state. Review it before running.
 - `--restore-stock` puts the factory launcher and Car Link back.
@@ -391,6 +430,9 @@ output.
   sends 25 fps, and the 7 October handover and first receiver tests use a
   1280×544 viewport. Current CarPlay values are 1280×632 at 60 fps by default
   (30 fps selectable).
+- **Car build.** Older notes install `Crown-platform-debug.apk` on the car. The car
+  build is now `Crown-platform-release.apk`; the debug build goes on only for
+  probe sessions.
 - **Test counts.** The log entries cite 202 to 434 tests at different dates; the
   current suite is 452.
 - Ambient temperature is read from system module 0 field 40; statements that no
@@ -412,5 +454,5 @@ output.
 
 Close each issue with implemented behavior, tests, capability and ownership guards,
 and its evidence. Keep untested hardware effects explicitly open, prepare a
-correctly signed APK, then use the car and phones to establish the rest. Update
-this file as work lands so completed fixes and open evidence stay distinct.
+correctly signed release APK, then use the car and phones to establish the rest.
+Update this file as work lands so completed fixes and open evidence stay distinct.

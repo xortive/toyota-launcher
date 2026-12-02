@@ -5,7 +5,7 @@ import argparse, datetime, json, os, pathlib, queue, re, subprocess, threading, 
 p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('--adb',default=os.path.expanduser('~/Library/Android/sdk/platform-tools/adb'))
 p.add_argument('--serial',default='192.168.1.134:5555')
-p.add_argument('--amp-start',type=int,default=255,help='First byte value for --amp-descend (default 255)')
+p.add_argument('--amp-start',type=int,default=127,help='First amplifier value for --amp-descend; FytProbeService accepts 40–127 (default 127)')
 p.add_argument('--amp-descend',type=int,metavar='COUNT',help='Send COUNT descending amplifier byte values starting at --amp-start (1–16 per batch)')
 p.add_argument('--command',type=int,help='Send one diagnostic module 7 command after a baseline snapshot')
 p.add_argument('--values',default='0',help='Comma-separated integers for --command')
@@ -51,7 +51,7 @@ try:
     base,_=probe('baseline',-1,[0]); state=base['after']
     if a.amp_descend is not None:
         if not 1<=a.amp_descend<=16: raise RuntimeError('Use 1–16 values per batch')
-        if not a.amp_descend-1<=a.amp_start<=255: raise RuntimeError('Byte values must stay in 0–255')
+        if not 40+a.amp_descend-1<=a.amp_start<=127: raise RuntimeError('Amplifier values must stay in 40–127, matching FytProbeService')
         if state.get('1000') not in ('3080631','3146167'): raise RuntimeError('IS300 required')
         for value in range(a.amp_start,a.amp_start-a.amp_descend,-1):
             result,diff=probe(f'amp-descend-{value}',1030,[227,0x84,2,7,value])

@@ -19,12 +19,17 @@ firmware.add_argument('--framework-apk', type=Path, help='Captured CC3L framewor
 parser.add_argument('--key-directory', type=Path, help='Existing platform.x509.pem and platform.pk8 directory; certificate must match the firmware')
 parser.add_argument('--adb', default=str(Path.home() / 'Library/Android/sdk/platform-tools/adb'))
 parser.add_argument('--apksigner', default=str(Path.home() / 'Library/Android/sdk/build-tools/35.0.0/apksigner'))
-parser.add_argument('--java-home', default=str(Path.home() / 'Library/CrownAndroid/tooling/jdk-17.0.20.1+1/Contents/Home'))
-parser.add_argument('--apk', type=Path, default=ROOT / 'android/app/build/outputs/apk/debug/app-debug.apk')
-parser.add_argument('--output', type=Path, default=ROOT / 'android/app/build/outputs/apk/platform-debug/Crown-platform-debug.apk')
+parser.add_argument('--java-home', default=os.environ.get('JAVA_HOME') or str(Path.home() / 'Library/CrownAndroid/tooling/jdk-17.0.20.1+1/Contents/Home'))
+parser.add_argument('--variant', choices=('release', 'debug'), default='release',
+                    help='Build variant to sign: release for the car, debug for probe sessions')
+parser.add_argument('--apk', type=Path, help='Input APK; defaults to the Gradle output of --variant')
+parser.add_argument('--output', type=Path, help='Signed APK; defaults to outputs/apk/platform-VARIANT/Crown-platform-VARIANT.apk')
 args = parser.parse_args()
+outputs = ROOT / 'android/app/build/outputs/apk'
+args.apk = args.apk or outputs / args.variant / ('app-release-unsigned.apk' if args.variant == 'release' else 'app-debug.apk')
+args.output = args.output or outputs / f'platform-{args.variant}/Crown-platform-{args.variant}.apk'
 if not args.apk.is_file():
-    parser.error('Build the input APK first')
+    parser.error(f'Build the input APK first: {args.apk}')
 if args.apk.resolve() == args.output.resolve():
     parser.error('Output must be separate from the input APK')
 env = dict(os.environ, JAVA_HOME=args.java_home)
@@ -67,3 +72,5 @@ with tempfile.TemporaryDirectory(prefix='crown-platform-') as directory:
     verify(args.output)
 print(f'Platform-signed APK verified: {args.output}')
 print('Future updates must use this signing certificate; install with adb install -r.')
+if args.variant == 'debug':
+    print('After the probe session, reinstall Crown-platform-release.apk so the car runs the release build.')

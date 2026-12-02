@@ -184,13 +184,13 @@ Matched protocol behavior: missing-Binder property edge and 20/800 ms timing
 Bluetooth identity `226`; wireless notification `109=1`; hotspot-control bundles;
 network handoff `225` then 800 ms then `200 [1]`; wired `200 [0]`; audio-off property;
 external FYT Bluetooth on this CC3L. Crown always uses 5 GHz for projection, on a
-channel legal in the selected Wi-Fi region.
+channel legal in the head unit's current Wi-Fi country.
 
 | Current parity / deliberate difference | Behavior |
 | --- | --- |
 | Receiver supervision | Factory property edge, 20/800 ms timings, death notifications and indefinite readiness supervision are implemented independently of phone attempts. |
 | Existing sessions and driver side | Live native state is adopted without duplicate start or receiver reinitialization; idle initialization uses CAN 7/1003 for driver side. Fresh initialization supplies command 213 with a Home label and generated local Home icon; factory fullscreen geometry is replaced by Crown's climate viewport. |
-| AP country/channel | Crown applies the Wi-Fi region chosen in Launcher settings (default United States), always uses 5 GHz, keeps the factory preferred channel when it is legal there without radar detection, and otherwise uses channel 36. |
+| AP country/channel | Projection never changes the Wi-Fi country. It reads the head unit's current country (set from Launcher settings → Wi-Fi region, default United States), always uses 5 GHz, keeps the factory preferred channel when it is legal there without radar detection, and otherwise uses channel 36. |
 | Bluetooth | All discovered incoming control prefixes and outgoing Android-bridge states/data are implemented for this APK; CC3L external FYT transport remains native-owned. |
 | Keys/screen/power | Recovered native key mappings are forwarded; screen-off preserves audio; power wake reconciles the preferred phone mode. Volume is not duplicated. |
 | Audio | Factory mixer/focus routes and three-second route-release grace are implemented. FM remains selected during navigation instead of copying the factory's possible source/UI takeover. |
@@ -353,16 +353,28 @@ This CC3L's actual framework certificate matches the public AOSP Android 10
 development platform certificate (SHA-256
 `c8a2e9bccf597c2fb6dc66bee293fc13f2fc47ec77bc6b2b0d52c11f51192ab8`).
 The signing helper checks the connected device's framework certificate before
-signing; it is specific to firmware using this certificate. Future CC3L updates
-must retain this signing identity:
+signing; it is specific to firmware using this certificate. The car runs the
+non-debuggable release build, platform-signed. Future CC3L updates must retain
+this signing identity:
 
 ```sh
 python3 scripts/sign-cc3l-apk.py --serial HEADUNIT
-adb -s HEADUNIT install --no-streaming -r android/app/build/outputs/apk/platform-debug/Crown-platform-debug.apk
+python3 scripts/setup-launcher.py --serial HEADUNIT --verify-projection \
+  --apk android/app/build/outputs/apk/platform-release/Crown-platform-release.apk
 ```
 
+`setup-launcher.py --apk` installs with `adb install --no-streaming -r`,
+compiles Crown ahead of time (`cmd package compile -m speed -f`), restarts it and
+runs the read-only check below. Probe sessions need the debug build: sign it with
+`sign-cc3l-apk.py --serial HEADUNIT --variant debug`, install
+`android/app/build/outputs/apk/platform-debug/Crown-platform-debug.apk` with
+`adb install --no-streaming -r`, run the probes, then reinstall the release build
+with the command above.
+
 The initial debug-to-platform signing change required app-data backup, reinstall,
-and restoration. Subsequent platform-signed updates use `-r` and preserve data.
+and restoration. Platform-signed updates use `-r` and preserve data, in either
+direction between the debug and release builds: both share the package,
+certificate and `versionCode`.
 Android 10's tethering implementation checks `WRITE_SETTINGS` when no carrier
 provisioning app is configured; missing access can appear as unsupported tethering.
 Saved AP configuration reads/writes separately require `OVERRIDE_WIFI_CONFIG`.
@@ -380,9 +392,12 @@ without switching Wi-Fi. An ordinary sideload/emulator fails with an actionable
 setup message. There is no local-only hotspot fallback.
 
 The controller preserves valid saved SSID/password and writes WPA2/CCMP settings.
-Crown applies the Wi-Fi region chosen in **Launcher settings → Wi-Fi region**
-(default United States) as the Wi-Fi country code, and always configures the
-projection AP for 5 GHz. `CONNECTIVITY_INTERNAL` permission provides country-code access.
+**Launcher settings → Wi-Fi region** (default United States) sets the head unit's
+Wi-Fi country for all Wi-Fi. Android 10 keeps it in memory, so Crown applies it when
+its projection service starts at boot and whenever the setting changes. Projection
+never changes the country: it reads the current one, picks a 5 GHz channel legal there
+(36–48 for countries outside the list) and always configures the projection AP for
+5 GHz. `CONNECTIVITY_INTERNAL` permission provides country-code access.
 Android 10's `is5GHzBandSupported()` reads the ordinary Wi-Fi interface and reports
 false whenever ordinary Wi-Fi is off, which is the state Crown keeps between
 projection attempts, so the band is not derived from it. The factory

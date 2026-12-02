@@ -24,14 +24,23 @@ import java.util.concurrent.atomic.AtomicLong
 class ProjectionVideoReceiver(surface:Surface?,private val viewport:ProjectionViewport,
                              private val event:(String)->Unit,private val socketName:String="/proc/mysocket",
                              private val failed:(Long,String)->Unit={ _,_ -> },
-                             private val attempt:()->Long?={ null }):AutoCloseable {
+                             private val attempt:()->Long?={ null },
+                             private val refresh:()->Unit={}):AutoCloseable {
     @Volatile private var outputSurface=surface
+    /** Bumped when the view creates its surface again. Android 10 reuses the same Surface object for the new buffer queue. */
+    @Volatile private var surfaceGeneration=0L
+    /** Operating-rate hint for decoders created from now on. */
+    @Volatile var frameRate=viewport.fps
     /**
-     * Callbacks render only to the current surface. The barrier waits for an in-flight callback, so once this returns
-     * (for example from surfaceDestroyed) no frame is queued to the old surface; its decoder is retired on the next packet.
+     * Callbacks render only to the current surface. When a surface goes away, the barrier waits for an in-flight callback,
+     * so once this returns (for example from surfaceDestroyed) no frame is queued to it; its decoder is retired on the next packet.
+     * [replaced] marks a surface the view has just created, even when it is the same object as before.
      */
-    fun setSurface(surface:Surface?) {
+    fun setSurface(surface:Surface?,replaced:Boolean=false) {
+        val previous=outputSurface
+        if(replaced)surfaceGeneration++
         outputSurface=surface
+        if(previous==null || (previous===surface && !replaced))return
         if(!callbackThread.isAlive || Thread.currentThread()===callbackThread)return
         val done=java.util.concurrent.CountDownLatch(1)
         if(callbacks.post { done.countDown() })runCatching { done.await(200,TimeUnit.MILLISECONDS) }
@@ -57,9 +66,19 @@ class ProjectionVideoReceiver(surface:Surface?,private val viewport:ProjectionVi
         runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DISPLAY) }
         while(running) {
             var decoder:Decoder?=null
-            var codecSurface:Surface?=null
             var generation:Long?=null
             var connectionEpoch=0L
+            val failures=ArrayDeque<Long>()
+            fun retire() { decoder?.let { it.retire(); stats.codecStopped() }; decoder=null; renderFailure=null }
+            /** A fresh decoder usually recovers; repeated failures in a short window fail the session. */
+            fun decoderFailed(e:Exception) {
+                val now=System.nanoTime()
+                failures.addLast(now); while(failures.isNotEmpty() && now-failures.first()>DECODER_FAILURE_WINDOW_NS)failures.removeFirst()
+                event("Video decoder failure ${failures.size}/$DECODER_FAILURE_LIMIT (${e.javaClass.simpleName})")
+                retire()
+                if(failures.size>=DECODER_FAILURE_LIMIT)throw e
+                refresh()
+            }
             try {
                 val connection=server.accept(); socket=connection
                 if(!running)break
@@ -77,35 +96,29 @@ class ProjectionVideoReceiver(surface:Surface?,private val viewport:ProjectionVi
                     stats.afterRead(readStart,arrived,frame.size)
                     if(generation==null)generation=attempt()
                     val surface=outputSurface?.takeIf { it.isValid }
-                    if(surface !== codecSurface) {
-                        // A failure from a decoder whose surface went away belongs to that decoder, not the session.
-                        decoder?.let { it.retire(); stats.codecStopped(); renderFailure=null }
-                        decoder=null; codecSurface=surface
-                    }
-                    renderFailure?.let { throw it }
+                    val surfaceEpoch=surfaceGeneration
+                    // A failure from a decoder whose surface went away belongs to that decoder, not the session.
+                    decoder?.let { if(!it.matches(surface,surfaceEpoch))retire() }
+                    renderFailure?.let { failure -> decoderFailed(failure) }
                     if(surface==null) { stats.withoutSurface++; continue } // Keep consuming native packets while another app is visible.
-                    if(decoder==null) {
-                        stats.decoderStarted()
-                        decoder=Decoder(surface)
-                        stats.codecStarts++
-                    }
-                    val waitStart=System.nanoTime()
-                    var slot=decoder.freeInputs.poll(INPUT_WAIT_MS,TimeUnit.MILLISECONDS)
-                    var retries=0
-                    while(slot==null && running && renderFailure==null && outputSurface===surface && surface.isValid && retries++<25)
-                        slot=decoder.freeInputs.poll(INPUT_WAIT_MS,TimeUnit.MILLISECONDS)
-                    stats.inputWaited(System.nanoTime()-waitStart,minOf(retries,25),slot!=null)
-                    if(!running) break
-                    if(outputSurface!==surface || !surface.isValid) {
-                        decoder.retire(); stats.codecStopped(); renderFailure=null
-                        decoder=null; codecSurface=null; continue
-                    }
-                    renderFailure?.let { throw it }
-                    checkNotNull(slot) { "CarPlay decoder input timed out" }
-                    val buffer=decoder.codec.getInputBuffer(slot) ?: error("Missing decoder input")
-                    check(frame.size<=buffer.capacity()) { "Video packet exceeds decoder capacity" }
-                    buffer.clear(); buffer.put(frame)
-                    decoder.codec.queueInputBuffer(slot,0,frame.size,arrived/1000,0)
+                    try {
+                        val active=decoder ?: run { stats.decoderStarted(); Decoder(surface,surfaceEpoch).also { decoder=it; stats.codecStarts++ } }
+                        val waitStart=System.nanoTime()
+                        var slot=active.freeInputs.poll(INPUT_WAIT_MS,TimeUnit.MILLISECONDS)
+                        var retries=0
+                        while(slot==null && running && renderFailure==null && active.matches(outputSurface,surfaceGeneration) && surface.isValid && retries++<25)
+                            slot=active.freeInputs.poll(INPUT_WAIT_MS,TimeUnit.MILLISECONDS)
+                        stats.inputWaited(System.nanoTime()-waitStart,minOf(retries,25),slot!=null)
+                        if(!running) break
+                        if(!active.matches(outputSurface,surfaceGeneration) || !surface.isValid) { retire(); continue }
+                        renderFailure?.let { throw it }
+                        checkNotNull(slot) { "CarPlay decoder input timed out" }
+                        val buffer=active.codec.getInputBuffer(slot) ?: error("Missing decoder input")
+                        check(frame.size<=buffer.capacity()) { "Video packet exceeds decoder capacity" }
+                        buffer.clear(); buffer.put(frame)
+                        active.codec.queueInputBuffer(slot,0,frame.size,arrived/1000,0)
+                    } catch(e:IllegalStateException) { decoderFailed(e); continue }
+                    catch(e:IllegalArgumentException) { decoderFailed(e); continue }
                     frames++
                     stats.queued()
                     if(frames==1L || frames%100==0L) event("Video packets: $frames")
@@ -129,12 +142,13 @@ class ProjectionVideoReceiver(surface:Surface?,private val viewport:ProjectionVi
      * presented immediately on the callback thread. MediaCodec.stop() discards queued callbacks, and the retired flag
      * covers one already running.
      */
-    private inner class Decoder(private val target:Surface) {
+    private inner class Decoder(private val target:Surface,private val surfaceEpoch:Long) {
         val codec:MediaCodec=MediaCodec.createDecoderByType("video/avc")
         val freeInputs=LinkedBlockingQueue<Int>()
         @Volatile private var retired=false
+        fun matches(surface:Surface?,epoch:Long)=surface===target && epoch==surfaceEpoch
         /** True while this decoder's surface is the receiver's current surface. Other frames are dropped and errors ignored. */
-        private val current get()=!retired && outputSurface===target
+        private val current get()=!retired && matches(outputSurface,surfaceGeneration)
         init {
             codec.setCallback(object:MediaCodec.Callback() {
                 override fun onInputBufferAvailable(c:MediaCodec,index:Int) { if(!retired)freeInputs.offer(index) }
@@ -150,7 +164,7 @@ class ProjectionVideoReceiver(surface:Surface?,private val viewport:ProjectionVi
                     setInteger(MediaFormat.KEY_MAX_INPUT_SIZE,2097152)
                     // Real-time priority and an operating rate at the projection frame rate keep the decoder from idling clocks down.
                     setInteger(MediaFormat.KEY_PRIORITY,0)
-                    setInteger(MediaFormat.KEY_OPERATING_RATE,viewport.fps)
+                    setInteger(MediaFormat.KEY_OPERATING_RATE,frameRate)
                 },target,null,0)
                 codec.start()
             } catch(e:Exception) { retired=true; codec.release(); throw e }
@@ -253,6 +267,9 @@ class ProjectionVideoReceiver(surface:Surface?,private val viewport:ProjectionVi
         private const val SLOW_READ_NS=100_000_000L
         /** One wait for a free decoder input buffer; the receive thread retries up to 25 times. */
         private const val INPUT_WAIT_MS=10L
+        /** Decoder failures tolerated within the window before the session is failed. */
+        private const val DECODER_FAILURE_LIMIT=3
+        private const val DECODER_FAILURE_WINDOW_NS=10_000_000_000L
         fun readFrame(input:InputStream):ByteArray {
             val header=ByteArray(4); readExactly(input,header)
             val length=(header[0].toInt() and 255) or ((header[1].toInt() and 255) shl 8) or

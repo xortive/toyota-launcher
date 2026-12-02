@@ -17,7 +17,7 @@ import dev.crown.headunit.ui.PhoneOsdView
 /** Continuous HVAC feedback; vehicle writes follow explicit popup button taps. */
 class ClimateOsdService : Service() {
     private val main=Handler(Looper.getMainLooper())
-    private val detector=ClimateChangeDetector()
+    private val gate=ClimatePopupGate()
     private lateinit var source:FytVehicleSource
     private lateinit var window:WindowManager
     private lateinit var view:ClimateStripView
@@ -25,14 +25,10 @@ class ClimateOsdService : Service() {
     private lateinit var phoneView:PhoneOsdView
     private var phoneAttached=false
     private var attached=false
-    private var ready=false
     private var latest=VehicleState()
     private var touching=false
     private val hide=Runnable { hidePopup() }
-    private val settle=Runnable {
-        detector.baseline(latest); ready=true
-        configureStockPopup()
-    }
+    private val settle=Runnable { gate.settle(latest); configureStockPopup() }
     override fun onCreate() {
         super.onCreate(); instance=this
         val notifications=getSystemService(NotificationManager::class.java)
@@ -56,28 +52,25 @@ class ClimateOsdService : Service() {
         source=FytVehicleSource(this,{ next ->
             latest=next
             view.update(next,source.writable,source.airflowWritable)
-            val changed=detector.changed(next)
-            if(ready && changed && !appVisible && enabled(this)) schedulePopup()
-        },{ message ->
-            if(!message.startsWith("FYT connected")) {
-                ready=false; detector.reset(); main.removeCallbacks(settle); hidePopup()
-            }
-        },{ code,values ->
+            if(gate.changed(next) && !appVisible && enabled(this)) schedulePopup()
+        },{ },{ code,values ->
             if(code==1001 && values?.firstOrNull() in listOf(0,1)) {
                 val prefs=getSharedPreferences("climate-osd",MODE_PRIVATE)
                 if(!prefs.contains("original-stock-popup")) prefs.edit().putBoolean("original-stock-popup",values!![0]==1).apply()
                 Log.d("CrownOsd","Stock popup enabled=${values!![0]}")
             }
-        },{
+        },initialized={
             // Let the initial callback batch settle; connecting never summons an OSD.
             main.removeCallbacks(settle); main.postDelayed(settle,500)
+        },linked={ up ->
+            if(gate.linked(up)) { main.removeCallbacks(settle); hidePopup() }
         })
         source.start()
         phoneView=PhoneOsdView(this) { phone?.act(it) }
         configurePhone()
     }
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int {
-        if(ready) configureStockPopup()
+        if(gate.ready) configureStockPopup()
         configurePhone()
         return START_STICKY
     }
@@ -119,7 +112,7 @@ class ClimateOsdService : Service() {
         }
     }
     private val show=Runnable {
-        if(!ready || appVisible || !enabled(this) || !Settings.canDrawOverlays(this)) return@Runnable
+        if(!gate.ready || appVisible || !enabled(this) || !Settings.canDrawOverlays(this)) return@Runnable
         view.update(latest,source.writable,source.airflowWritable)
         if(!attached) {
             val width=resources.displayMetrics.widthPixels

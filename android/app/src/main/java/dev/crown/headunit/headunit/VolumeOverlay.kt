@@ -32,6 +32,7 @@ class VolumeOverlay(private val context:Context) {
             if(connected)main.postDelayed(settle,750)
         }
         view.update(hardware.sound)
+        // A module 4 volume/mute report can precede callback 25; show() hides the stock bar pre-emptively.
         if(baseline && detector.changed(hardware.sound))show()
     }
     private val event:(Int)->Unit={ code ->

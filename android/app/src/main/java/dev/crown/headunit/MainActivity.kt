@@ -523,7 +523,7 @@ class MainActivity : Activity() {
         }
         val region=ProjectionSettings.wifiRegion(this)
         navigation("Wi-Fi region","${region.name} · channel ${HotspotPolicy.radio(region,ProjectionSettings.factoryChannel()).channel}") {
-            openAction(ActionScreen("wifi-region","Wi-Fi region","Phone projection uses this country's 5 GHz channels from the next connection.",
+            openAction(ActionScreen("wifi-region","Wi-Fi region","Wi-Fi country for this head unit. Phone projection uses its 5 GHz channels.",
                 options=WifiRegions.all.map { it.name },selected=WifiRegions.all.indexOf(region)))
         }
         if(overlayAllowed) {
@@ -557,15 +557,17 @@ class MainActivity : Activity() {
             .onFailure { toast("Choose Toyota Launcher as the default Home app in Android settings") }
     }
     private fun diagnostics() {
-        button(if(live) "USE DEMO" else "CONNECT FYT",66,120,260,76) { useLive(!live) }
-        button("COPY REPORT",346,120,260,76) { copyReport() }
+        // The demo vehicle exists for emulator previews; on the car the climate strip always drives the real vehicle.
+        val slots=ArrayDeque(listOf(66,346,626,906))
+        if(EmulatorPreview.enabled) button(if(live) "USE DEMO" else "CONNECT FYT",slots.removeFirst(),120,260,76) { useLive(!live) }
+        button("COPY REPORT",slots.removeFirst(),120,260,76) { copyReport() }
         val unit=FytCallbackSettings.unit(this)
-        button(if(unit==TemperatureUnit.CELSIUS) "CALLBACK °C" else "CALLBACK °F",626,120,260,76) {
+        button(if(unit==TemperatureUnit.CELSIUS) "CALLBACK °C" else "CALLBACK °F",slots.removeFirst(),120,260,76) {
             FytCallbackSettings.setUnit(this,if(unit==TemperatureUnit.CELSIUS) TemperatureUnit.FAHRENHEIT else TemperatureUnit.CELSIUS)
             show(Page.DIAGNOSTICS)
         }
         val reverse=FytCallbackSettings.reverseSides(this)
-        button("SWAP SIDES",906,120,260,76,indicator=true) {
+        button("SWAP SIDES",slots.removeFirst(),120,260,76,indicator=true) {
             FytCallbackSettings.setReverseSides(this,!reverse); show(Page.DIAGNOSTICS)
         }.selectedState=reverse
         label("${Build.MANUFACTURER} ${Build.MODEL} · API ${Build.VERSION.SDK_INT} · ${resources.displayMetrics.widthPixels}×${resources.displayMetrics.heightPixels}",66,220,1148,40,24f)
@@ -608,7 +610,7 @@ class MainActivity : Activity() {
     } catch (_: Exception) { "$name · not installed / not visible" }
     private fun copyReport() {
         val report=buildString {
-            appendLine("Crown 0.1.0 · $connectionStatus")
+            appendLine("Crown ${runCatching { packageManager.getPackageInfo(packageName,0).versionName }.getOrNull() ?: "unknown"} · $connectionStatus")
             appendLine("${Build.MANUFACTURER} ${Build.MODEL} · API ${Build.VERSION.SDK_INT} · build ${Build.DISPLAY}")
             appendLine("Panel ${resources.displayMetrics.widthPixels}x${resources.displayMetrics.heightPixels}")
             for(p in listOf("com.syu.ms","com.syu.canbus","com.syu.carlink","com.syu.settings")) appendLine(packageInfo(p))

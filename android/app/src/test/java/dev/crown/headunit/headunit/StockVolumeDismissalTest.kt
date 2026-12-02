@@ -27,9 +27,24 @@ class StockVolumeDismissalTest {
     }
     @Test fun retriesAreBoundedAndRequireAReportedStockWindow() {
         val s=Scene();s.reported=false;s.lane.show();s.drain()
-        assertEquals(listOf(50L,150L,350L),s.jobs.map {it.first})
+        assertEquals(StockVolumeDismissal.RETRIES,s.jobs.map {it.first})
         s.jobs.toList().forEach {it.second()};s.drain();assertEquals(1,s.dismisses)
         s.reported=true;s.lane.show();s.drain();s.jobs.toList().forEach {it.second()};s.drain()
-        assertEquals(5,s.dismisses);assertEquals(3,s.jobs.size)
+        val retries=StockVolumeDismissal.RETRIES.size
+        assertEquals(2+retries,s.dismisses);assertEquals(retries,s.jobs.size)
+    }
+    @Test fun retriesRunEveryFrameForTheFirst150MsThenTaperBy400Ms() {
+        val s=Scene();s.lane.show()
+        val delays=s.jobs.map {it.first}
+        assertEquals(delays.sorted(),delays)
+        val dense=delays.filter { it<=150 }
+        assertTrue(dense.first()<=20);assertTrue(dense.last()>=140)
+        assertTrue(dense.zipWithNext().all { (a,b) -> b-a<=20 })
+        assertTrue(delays.last() in 350L..400L);assertTrue(delays.size<=12)
+    }
+    @Test fun stockWindowDroppingEndsTheDenseRetries() {
+        val s=Scene();s.lane.show();s.drain()
+        s.window=true;s.jobs.take(2).forEach { it.second() };s.drain();assertEquals(3,s.dismisses)
+        s.reported=false;s.jobs.drop(2).forEach { it.second() };s.drain();assertEquals(3,s.dismisses)
     }
 }

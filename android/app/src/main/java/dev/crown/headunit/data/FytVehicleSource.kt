@@ -12,7 +12,9 @@ class FytVehicleSource(
     private val changed: (VehicleState) -> Unit,
     private val status: (String) -> Unit,
     private val raw: (Int, IntArray?) -> Unit,
-    private val initialized: () -> Unit = {}
+    private val initialized: () -> Unit = {},
+    /** Toolkit link state: true once CAN module 7 is bound, false on each disconnect, bind failure or service death. */
+    private val linked: (Boolean) -> Unit = {}
 ) : VehicleSource {
     override val writable get() = running && module != null && FytCommands.supportsStandard(state.profileId)
     val airflowWritable get() = running && module != null && (FytCommands.supportsDirectAirflow(state.profileId) || FytCommands.supportsStandard(state.profileId))
@@ -144,6 +146,7 @@ class FytVehicleSource(
                         module = can
                         ambientModule = system
                         status("FYT connected · waiting for profile")
+                        linked(true)
                         worker.execute {
                             try {
                                 system?.let { subscribe(it, 40, true, ambientCallback) }
@@ -311,6 +314,7 @@ class FytVehicleSource(
         fanSelection.cancel(); main.removeCallbacks(fanTimeout)
         release()
         state = VehicleState(); rawZones.clear()
+        linked(false)
         changed(state)
         status(message)
         main.removeCallbacks(reconnect)

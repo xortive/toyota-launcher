@@ -40,13 +40,13 @@ The installed Android package remains `dev.crown.headunit` so existing installat
 
 ## Build and install
 
-Requires JDK 17 and the Android SDK (compile SDK 35, minimum device API 26). Set `JAVA_HOME` and `ANDROID_HOME` for your environment, then run:
+Requires the Android SDK (compile SDK 35, minimum device API 26) and a JDK; JDK 17 is recommended because the build targets Java 17. Set `JAVA_HOME` and `ANDROID_HOME` for your environment, then run:
 
 ```sh
 ./scripts/build-android.sh
 ```
 
-The build script regenerates shared assets, builds the debug APK, and runs unit tests and lint. Debug builds on an Android emulator use interactive mocks automatically; physical headunits and release builds use the hardware services.
+The build script regenerates the vector icons, builds the debug and release APKs, and runs unit tests and lint. Gradle copies the shared icons and fonts into the build itself, so a fresh clone needs no other setup. Debug builds on an Android emulator use interactive mocks automatically; physical headunits and release builds use the hardware services.
 
 On an emulator, install the debug APK directly:
 
@@ -55,14 +55,17 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 adb shell am start -n dev.crown.headunit/.MainActivity
 ```
 
-The CC3L headunit runs a platform-signed copy, which the projection hotspot needs for its privileged Wi-Fi APIs. Sign the debug APK with the helper, which first checks the headunit's framework certificate, then update in place (`HEADUNIT` is the headunit's ADB serial, such as its IP and port):
+The CC3L headunit runs the release build, platform-signed: the projection hotspot needs the platform certificate for its privileged Wi-Fi APIs, and the release build is not debuggable and leaves the debug probes off the car. The signing helper first checks the headunit's framework certificate. `setup-launcher.py --apk` then installs in place with `adb install -r`, compiles Crown ahead of time and checks the hotspot permissions (`HEADUNIT` is the headunit's ADB serial, such as its IP and port):
 
 ```sh
 python3 scripts/sign-cc3l-apk.py --serial HEADUNIT
-adb -s HEADUNIT install --no-streaming -r android/app/build/outputs/apk/platform-debug/Crown-platform-debug.apk
+python3 scripts/setup-launcher.py --serial HEADUNIT --verify-projection \
+  --apk android/app/build/outputs/apk/platform-release/Crown-platform-release.apk
 ```
 
-Never install the ordinary debug APK over the platform-signed car install. See [privileged deployment](android/docs/projection-coordinator.md#privileged-deployment) and [Android setup and integration](android/README.md) before installing on a headunit.
+For a probe session, sign the debug build with `--variant debug`, install `android/app/build/outputs/apk/platform-debug/Crown-platform-debug.apk` with `adb install --no-streaming -r`, run the probe scripts, then reinstall the release build as above. Both builds share the package and certificate, so app data is kept.
+
+Never install the ordinary debug APK or the unsigned release APK over the platform-signed car install. See [privileged deployment](android/docs/projection-coordinator.md#privileged-deployment) and [Android setup and integration](android/README.md) before installing on a headunit.
 
 ## Regenerate release GIFs
 

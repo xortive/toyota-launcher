@@ -88,13 +88,12 @@ class WirelessHotspot(private val context:Context,private val handler:Handler,
             else { owner=-1; started=true; stop(true,done) }
         }.onFailure { done(false) }
     }
+    /** Uses the head unit's current Wi-Fi country (set from Launcher settings) to pick a legal 5 GHz channel; never changes it. */
     private fun radio():HotspotPolicy.Radio {
-        val region=ProjectionSettings.wifiRegion(context)
-        invoke(wifi,"setCountryCode",region.code)
-        val country=invoke(wifi,"getCountryCode") as? String
-        check(country.equals(region.code,ignoreCase=true)) { "Headunit did not apply the ${region.name} Wi-Fi region" }
-        val selected=HotspotPolicy.radio(region,ProjectionSettings.factoryChannel())
-        ProjectionDiagnostics.record("radio-selection country=${region.code} configuredBand=${selected.band} configuredChannel=${selected.channel}")
+        val country=(invoke(wifi,"getCountryCode") as? String)?.takeIf { it.isNotBlank() }
+        checkNotNull(country) { "Set the Wi-Fi region in Launcher settings; Android needs a Wi-Fi country for 5 GHz" }
+        val selected=HotspotPolicy.radio(WifiRegions.forCountry(country),ProjectionSettings.factoryChannel())
+        ProjectionDiagnostics.record("radio-selection country=$country configuredBand=${selected.band} configuredChannel=${selected.channel}")
         return selected
     }
     private fun configuration():WifiConfiguration {
