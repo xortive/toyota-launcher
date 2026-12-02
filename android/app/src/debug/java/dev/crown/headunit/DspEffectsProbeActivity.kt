@@ -75,20 +75,21 @@ class DspEffectsProbeActivity:Activity() {
         } catch(failure:Throwable) { report.put("success",false).put("error",failure.stackTraceToString());File(filesDir,"dsp-effects-probe.json").writeText(report.toString(2));finish();return }
         Thread({
             val frames=java.util.concurrent.CopyOnWriteArrayList<Pair<Int,List<Int>>>()
-            val module=FytModule(this,4,emptyList(),{ _,_,_-> },{})
-            try {
-                fun field(name:String,value:Any) { module.javaClass.getDeclaredField(name).apply { isAccessible=true }.set(module,value) }
-                val owner=object:Binder() {
-                    override fun onTransact(code:Int,data:Parcel,reply:Parcel?,flags:Int):Boolean {
-                        check(code==1 && flags and IBinder.FLAG_ONEWAY!=0)
-                        data.enforceInterface(dev.crown.headunit.data.FytVehicleSource.MODULE_DESCRIPTOR)
-                        val command=data.readInt();val values=data.createIntArray()!!;check(data.createFloatArray()==null && data.createStringArray()==null)
-                        frames.add(command to values.toList());return true
-                    }
+            val probe=ProbeToolkit(object:Binder() {
+                override fun onTransact(code:Int,data:Parcel,reply:Parcel?,flags:Int):Boolean {
+                    check(code==1 && flags and IBinder.FLAG_ONEWAY!=0)
+                    data.enforceInterface(dev.crown.headunit.toolkit.ToolkitDescriptors.MODULE)
+                    val command=data.readInt();val values=data.createIntArray()!!;check(data.createFloatArray()==null && data.createStringArray()==null)
+                    frames.add(command to values.toList());return true
                 }
-                field("running",true);field("binder",owner)
-                val worker=module.javaClass.getDeclaredField("worker").apply { isAccessible=true }.get(module) as java.util.concurrent.ExecutorService
-                fun drain() { val done=CountDownLatch(1);worker.execute { done.countDown() };check(done.await(30,TimeUnit.SECONDS)) }
+            })
+            val connected=CountDownLatch(1)
+            val module=FytModule(this,4,emptyList(),{ _,_,_-> },{ if(it)connected.countDown() },probe.toolkit)
+            try {
+                module.start();check(connected.await(30,TimeUnit.SECONDS))
+                // The DSP module lane, where queued commands evaluate their guards.
+                val worker=java.util.concurrent.Executor { task -> probe.toolkit.runInLane(4) { task.run() } }
+                fun drain()=probe.drainLane(4)
                 val expected=listOf(29 to listOf(65568,199),28 to listOf(65536,7),27 to listOf(65536,12),64 to listOf(1),32 to listOf(69632,100),30 to listOf(1),63 to listOf(4,20),24 to listOf(3),56 to listOf(16,2),56 to listOf(0,3),28 to listOf(65536,300),26 to listOf(1),65 to listOf(10),25 to listOf(256,120),7 to listOf(0),32 to listOf(65536,100))
                 expected.forEach { (command,values)->module.send(command,values.toIntArray()) };drain();check(frames.toList()==expected)
                 report.put("exactEffectAndDelayParcelFraming",true)
@@ -187,7 +188,7 @@ class DspEffectsProbeActivity:Activity() {
                 report.put("queuedC7738DelayRejectedAfterSurroundDisable",true)
                 report.put("success",true)
             } catch(failure:Throwable) { report.put("success",false).put("error",failure.stackTraceToString()) }
-            finally { module.close();File(filesDir,"dsp-effects-probe.json").writeText(report.toString(2));runOnUiThread { finish() } }
+            finally { module.close();probe.close();File(filesDir,"dsp-effects-probe.json").writeText(report.toString(2));runOnUiThread { finish() } }
         },"CrownDspEffectsProbe").start()
     }
 }

@@ -4,7 +4,7 @@ import android.content.Context
 import dev.crown.headunit.model.TemperatureUnit
 
 /** Diagnostics overrides for decoding FYT climate callbacks: the temperature unit the CAN box reports in
- *  and whether callbacks 27/28 are swapped between driver and passenger. Every FytVehicleSource follows these. */
+ *  and whether callbacks 27/28 are swapped between driver and passenger. VehicleRepository follows these. */
 object FytCallbackSettings {
     private val listeners = mutableSetOf<() -> Unit>()
     private fun prefs(context: Context) = context.getSharedPreferences("fyt-callback", Context.MODE_PRIVATE)

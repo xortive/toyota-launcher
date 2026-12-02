@@ -4,6 +4,7 @@ import android.app.Activity
 import android.os.*
 import dev.crown.headunit.headunit.*
 import dev.crown.headunit.media.FytModule
+import dev.crown.headunit.toolkit.ToolkitDescriptors
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -68,34 +69,40 @@ class DspEqProbeActivity:Activity() {
         Thread({
             val queries=java.util.concurrent.CopyOnWriteArrayList<Int>();val callbacks=java.util.concurrent.atomic.AtomicInteger()
             val frames=java.util.concurrent.CopyOnWriteArrayList<Pair<Int,List<Int>>>()
-            val module=FytModule(this,4,listOf(9,20,74),{ _,_,_->callbacks.incrementAndGet() },{},eventCodes=setOf(74))
-            try {
-                fun field(name:String,value:Any) { module.javaClass.getDeclaredField(name).apply { isAccessible=true }.set(module,value) }
-                val owner=object:Binder() {
-                    override fun onTransact(code:Int,data:Parcel,reply:Parcel?,flags:Int):Boolean {
-                        data.enforceInterface(dev.crown.headunit.data.FytVehicleSource.MODULE_DESCRIPTOR)
-                        val key=data.readInt();val values=data.createIntArray();check(data.createFloatArray()==null);check(data.createStringArray()==null)
-                        if(code==2) { check(values==null);queries.add(key);reply!!.writeNoException();reply.writeInt(1);reply.writeIntArray(intArrayOf(0,40));reply.writeFloatArray(null);reply.writeStringArray(null) }
-                        else { check(flags and IBinder.FLAG_ONEWAY!=0);frames.add(key to values!!.toList()) }
-                        return true
-                    }
+            val registrations=java.util.concurrent.CopyOnWriteArrayList<Pair<Int,Int>>()
+            val owner=object:Binder() {
+                override fun onTransact(code:Int,data:Parcel,reply:Parcel?,flags:Int):Boolean {
+                    data.enforceInterface(ToolkitDescriptors.MODULE)
+                    if(code==3 || code==4) { data.readStrongBinder();val key=data.readInt();if(code==3)registrations.add(key to data.readInt());return true }
+                    val key=data.readInt();val values=data.createIntArray();check(data.createFloatArray()==null);check(data.createStringArray()==null)
+                    if(code==2) { check(values==null);queries.add(key);reply!!.writeNoException();reply.writeInt(1);reply.writeIntArray(intArrayOf(0,40));reply.writeFloatArray(null);reply.writeStringArray(null) }
+                    else { check(flags and IBinder.FLAG_ONEWAY!=0);frames.add(key to values!!.toList()) }
+                    return true
                 }
-                field("running",true);field("binder",owner)
-                val worker=module.javaClass.getDeclaredField("worker").apply { isAccessible=true }.get(module) as java.util.concurrent.ExecutorService
-                fun drain() { val done=CountDownLatch(1);worker.execute { Handler(mainLooper).post { done.countDown() } };check(done.await(4,TimeUnit.SECONDS)) }
-                module.refresh(listOf(20,20,9,74,99));drain()
+            }
+            val probe=ProbeToolkit(owner)
+            val connected=CountDownLatch(1)
+            // Code 25 (stock volume popup) is an event: registered without an initial value, never read or replayed.
+            val module=FytModule(this,4,listOf(9,20,25),{ _,_,_->callbacks.incrementAndGet() },{ if(it)connected.countDown() },probe.toolkit)
+            try {
+                fun drain() { val done=CountDownLatch(1);module.afterQueued { done.countDown() };check(done.await(4,TimeUnit.SECONDS)) }
+                module.start();check(connected.await(4,TimeUnit.SECONDS));drain()
+                check(registrations.toList()==listOf(9 to 1,20 to 1,25 to 0) && queries.toList()==listOf(9,20) && callbacks.get()==2)
+                result.put("eventRegisteredWithoutInitialValue",true)
+                queries.clear();callbacks.set(0)
+                module.refresh(listOf(20,20,9,25,99));drain()
                 check(queries.toList()==listOf(20,9));check(callbacks.get()==2)
                 result.put("profileReplayUsesRegisteredStateAndFreshCallbacks",true)
                 module.send(16,intArrayOf(0,7));module.send(73,intArrayOf(9));module.send(24,intArrayOf(1));drain()
                 check(frames.toList()==listOf(16 to listOf(0,7),73 to listOf(9),24 to listOf(1)))
                 result.put("exactDspCommandParcelFraming",true)
-                val entered=CountDownLatch(1);val release=CountDownLatch(1)
-                worker.execute { entered.countDown();check(release.await(4,TimeUnit.SECONDS)) };check(entered.await(4,TimeUnit.SECONDS))
-                module.refresh(listOf(20));field("generation",1);field("binder",Binder());release.countDown();drain()
+                val release=CountDownLatch(1)
+                probe.holdLane(4) { check(release.await(4,TimeUnit.SECONDS)) }
+                module.refresh(listOf(20));probe.lose();release.countDown();drain()
                 check(queries.size==2 && callbacks.get()==2);result.put("retiredModuleCannotReplayOldParameters",true)
                 result.put("success",true)
             } catch(failure:Throwable) { result.put("success",false).put("error",failure.toString()) }
-            finally { module.close();File(filesDir,"dsp-eq-probe.json").writeText(result.toString(2));runOnUiThread { finish() } }
+            finally { module.close();probe.close();File(filesDir,"dsp-eq-probe.json").writeText(result.toString(2));runOnUiThread { finish() } }
         },"CrownDspEqProbe").start()
     }
 }

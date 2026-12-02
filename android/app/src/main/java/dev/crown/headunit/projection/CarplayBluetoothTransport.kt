@@ -94,10 +94,10 @@ class CarplayBluetoothTransport(context:Context,private val enqueue:((()->Unit))
     fun cut(active:Boolean) {
         val command=CarplayBluetoothPolicy.cut(active,multiDevice,media.bluetooth.address,media.bluetooth.phone.phase ?: 0,wasCut) ?: return
         wasCut=active
-        // FytModule expects lifecycle calls on Main. send() itself is serialized by its executor.
         bt.send(command.code,command.values?.toIntArray(),command.strings?.toTypedArray())
     }
     private fun cancelTimeout() { timeout?.let(main::removeCallbacks); timeout=null }
     fun close() { cancelTimeout(); bridge?.close(); bridge=null }
-    fun shutdown() { close(); cut(false); main.post { bt.close() }; readers.shutdownNow(); writes.shutdownNow() }
+    /** The final cut(false) command is already queued on the Bluetooth module lane, so closing afterwards still sends it. */
+    fun shutdown() { close(); cut(false); bt.close(); readers.shutdownNow(); writes.shutdownNow() }
 }

@@ -22,30 +22,38 @@ class MultiCallProbeActivity:Activity() {
             .put("scope","Synthetic popup/model; no real Bluetooth commands or calls")
         Thread({
             val updates=java.util.concurrent.atomic.AtomicInteger()
-            val module=dev.crown.headunit.media.FytModule(this,2,emptyList(),{ _,_,_ -> updates.incrementAndGet() },{})
+            val owner=object:android.os.Binder() {
+                override fun onTransact(code:Int,data:android.os.Parcel,reply:android.os.Parcel?,flags:Int):Boolean {
+                    if(code==2) { reply!!.writeNoException(); reply.writeInt(0) }
+                    return code in 2..4
+                }
+            }
+            val probe=ProbeToolkit(owner,reconnect=true)
+            val first=java.util.concurrent.CountDownLatch(1); val links=java.util.concurrent.CountDownLatch(2)
+            val module=dev.crown.headunit.media.FytModule(this,2,listOf(9),{ _,_,_ -> updates.incrementAndGet() },{ if(it) { first.countDown(); links.countDown() } },probe.toolkit)
             try {
-                fun field(name:String,value:Any) { module.javaClass.getDeclaredField(name).apply { isAccessible=true }.set(module,value) }
-                val owner=android.os.Binder()
-                field("running",true); field("generation",1); field("binder",owner)
-                val factory=module.javaClass.getDeclaredMethod("callback",Int::class.javaPrimitiveType,android.os.IBinder::class.java).apply { isAccessible=true }
-                fun send(epoch:Int) {
-                    val callback=factory.invoke(module,epoch,owner) as android.os.IBinder
+                module.start()
+                // The first connection attempt is retired and the toolkit reconnects after its 1 s backoff.
+                check(first.await(4,java.util.concurrent.TimeUnit.SECONDS) && probe.callbacks.size==1)
+                probe.lose()
+                check(links.await(4,java.util.concurrent.TimeUnit.SECONDS) && probe.callbacks.size==2)
+                fun send(callback:android.os.IBinder) {
                     val data=android.os.Parcel.obtain()
                     try {
-                        data.writeInterfaceToken(dev.crown.headunit.data.FytVehicleSource.CALLBACK_DESCRIPTOR)
+                        data.writeInterfaceToken(dev.crown.headunit.toolkit.ToolkitDescriptors.CALLBACK)
                         data.writeInt(9); data.writeIntArray(intArrayOf(5)); data.writeFloatArray(null); data.writeStringArray(null)
                         data.setDataPosition(0); check(callback.transact(1,data,null,0))
                     } finally { data.recycle() }
                 }
-                send(0); send(1)
+                send(probe.callbacks[0]); send(probe.callbacks[1])
                 val settled=java.util.concurrent.CountDownLatch(1)
-                android.os.Handler(mainLooper).post { settled.countDown() }
+                module.afterQueued { settled.countDown() }
                 check(settled.await(3,java.util.concurrent.TimeUnit.SECONDS))
                 check(updates.get()==1) { "Retired callback epoch updated the replacement connection" }
                 runOnUiThread { report.put("staleBinderCallbackRejected",true); File(filesDir,"multi-call-probe.json").writeText(report.toString(2)) }
             } catch(failure:Exception) {
                 runOnUiThread { report.put("staleBinderCallbackRejected",false); File(filesDir,"multi-call-probe.json").writeText(report.toString(2)) }
-            } finally { module.close() }
+            } finally { module.close(); probe.close() }
         },"CrownCallBinderProbe").start()
         lateinit var popup:PhoneOsdView
         fun render() {

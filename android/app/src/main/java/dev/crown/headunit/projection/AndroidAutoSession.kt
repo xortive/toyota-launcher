@@ -90,6 +90,8 @@ class AndroidAutoSession(private val context:Context,private val runtime:OemAuto
         }
     }
     private fun post(action:()->Unit) { if(!closing) dispatch { if(!closing) runCatching(action).onFailure { event("Android Auto: ${it.cause?.message ?: it.message}"); disconnected() } } }
+    /** For touches, keys, metadata, night mode and device lists: a failure is logged and the session keeps running. */
+    private fun postBestEffort(action:()->Unit) { if(!closing) dispatch { if(!closing) runCatching(action).onFailure { event("Android Auto action failed (${receiverRootCause(it).javaClass.simpleName})") } } }
     fun prepare(surfaceView:SurfaceView,bluetoothAddress:String,wifi:AutoWifiNetwork?=null) {
         check(gal==null && !closing && receiverLease==null)
         receiverLease=runtime.acquireReceiver()
@@ -154,7 +156,7 @@ class AndroidAutoSession(private val context:Context,private val runtime:OemAuto
         val bye=r.proxy(protocol+"GalReceiver\$ByeByeHandler") { name,_ ->
             post { if(name=="onByeByeRequest")r.call(r.field(g,"galReceiver"),"sendByeByeResponse"); disconnected() }; null
         }
-        val user=BiConsumer<String,Any?> { kind,device -> post { handleDeviceRequest(kind,device) } }
+        val user=BiConsumer<String,Any?> { kind,device -> postBestEffort { handleDeviceRequest(kind,device) } }
         val bt=r.proxy(protocol+"BluetoothEndpoint\$BluetoothEventListener") { name,args ->
             if(name=="onPairingRequest")post {
                 val requested=args.firstOrNull() as? String
@@ -186,7 +188,7 @@ class AndroidAutoSession(private val context:Context,private val runtime:OemAuto
                         timestamp=r.field(frame,"timestamp") as Long
                     } catch(failure:Exception) { ack(); throw failure }
                     decoder.frame(bytes,timestamp,ack)
-                    post { readiness.frame() }
+                    postBestEffort { readiness.frame() }
                 }
                 "focusRequest" -> post {
                     val projected=args[0]==r.constant(protocol+"VideoSink","VIDEO_FOCUS_PROJECTED")
@@ -201,7 +203,7 @@ class AndroidAutoSession(private val context:Context,private val runtime:OemAuto
         val mediaEnum=protocol.replace("protocol.","proto.")+"Protos\$MediaPlaybackStatus\$State"
         fun mediaNumber(name:String)=r.call(r.enum(mediaEnum,name),"getNumber") as Int
         val playing=mediaNumber("PLAYING"); val paused=mediaNumber("PAUSED"); val stopped=mediaNumber("STOPPED")
-        val cluster=r.new("dev.crown.auto.MediaListener",BiConsumer<String,Array<Any?>> { kind,args -> post {
+        val cluster=r.new("dev.crown.auto.MediaListener",BiConsumer<String,Array<Any?>> { kind,args -> postBestEffort {
             when(kind) {
                 "metadata" -> {
                     val artwork=args[3] as? ByteArray
@@ -272,8 +274,8 @@ class AndroidAutoSession(private val context:Context,private val runtime:OemAuto
         visible=value?.isValid==true; readiness.surface(visible); decoder.surface(value)
         if(started)post { setVisible(visible) }
     }
-    fun touch(motion:MotionEvent) { val copy=MotionEvent.obtain(motion); post { try { gal?.let { runtime.call(runtime.field(it,"mainDisplayInputSource"),"sendTouchEvent",copy) } } finally { copy.recycle() } } }
-    fun key(code:Int) { if(started)post {
+    fun touch(motion:MotionEvent) { val copy=MotionEvent.obtain(motion); postBestEffort { try { gal?.let { runtime.call(runtime.field(it,"mainDisplayInputSource"),"sendTouchEvent",copy) } } finally { copy.recycle() } } }
+    fun key(code:Int) { if(started)postBestEffort {
         gal?.let { receiver ->
             val input=runtime.field(receiver,"mainDisplayInputSource")
             val down=runtime.call(input,"sendKeyEvent",KeyEvent(KeyEvent.ACTION_DOWN,code))
@@ -343,7 +345,7 @@ class AndroidAutoSession(private val context:Context,private val runtime:OemAuto
             publishAudio()
         }
     } }
-    fun night(enabled:Boolean) { if(started && enabled!=nightMode)post {
+    fun night(enabled:Boolean) { if(started && enabled!=nightMode)postBestEffort {
         nightMode=enabled; gal?.let { runtime.call(runtime.field(it,"sensors"),"reportNightModeData",enabled) }
     } }
     private fun setVisible(visible:Boolean) {

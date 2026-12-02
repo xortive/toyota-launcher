@@ -27,8 +27,8 @@ class MainActivity : Activity() {
     private var page=Page.HOME
     private var live=false
     private var resumed=false
-    private var connectionStatus="Demo · no vehicle connection"
-    private val rawLog=ArrayDeque<String>()
+    private val connectionStatus get()=source.status
+    private val rawLog get()=source.rawLog
     private var statusLabel: CrownLabel?=null
     private var diagnosticLabel: CrownLabel?=null
     private var renderers=mutableListOf<(VehicleState)->Unit>()
@@ -88,7 +88,7 @@ class MainActivity : Activity() {
         actionTrail.clear(); navigation.reset(target); show(target)
     }
     override fun onPause() { ClimateOsdService.setAppVisible(false); resumed=false; headunitPages?.close(); mediaPages?.close(); main.removeCallbacks(homeTimer); source.stop(); super.onPause() }
-    override fun onDestroy() { headunitPages?.close(); mediaPages?.close(); (source as? FytVehicleSource)?.close(); iconLoader.shutdownNow(); super.onDestroy() }
+    override fun onDestroy() { headunitPages?.close(); mediaPages?.close(); source.stop(); iconLoader.shutdownNow(); super.onDestroy() }
     override fun onSaveInstanceState(outState: Bundle) { saveActionDraft(); outState.putParcelableArrayList("action-path",ArrayList(actionTrail.map { it.bundle() })); outState.putString("page",page.name); outState.putStringArrayList("navigation-path",ArrayList(navigation.snapshot.map { it.name })); super.onSaveInstanceState(outState) }
     @Deprecated("Legacy back dispatch remains compatible with CC3L Android builds")
     override fun onBackPressed() { navigateBack() }
@@ -223,17 +223,12 @@ class MainActivity : Activity() {
     private fun update(next: VehicleState) { state=next; renderers.forEach { it(next) }; updateDiagnostics() }
     private fun act(action: VehicleAction) { source.act(action) }
     private fun useLive(enabled: Boolean) {
-        source.stop(); (source as? FytVehicleSource)?.close()
-        live=enabled; rawLog.clear()
-        state=if(enabled) VehicleState() else VehicleState.demo()
-        connectionStatus=if(enabled) "Connecting to FYT" else "Demo · no vehicle connection"
-        source=if(enabled) FytVehicleSource(applicationContext,{update(it)},{ message ->
-            connectionStatus=message; updateDiagnostics()
-        },{ code, values ->
-            rawLog.addFirst("$code: ${values?.joinToString() ?: "no value"}")
-            while(rawLog.size>40) rawLog.removeLast()
-            updateDiagnostics()
-        }) else mock()
+        source.stop()
+        live=enabled
+        source=if(enabled) VehicleRepository.get(this).let { vehicle ->
+            state=vehicle.state
+            LiveVehicleSource(vehicle,::update,::updateDiagnostics)
+        } else mock().also { state=VehicleState.demo() }
         show(page)
         if(resumed) source.start()
     }
@@ -310,7 +305,7 @@ class MainActivity : Activity() {
             surface.moveClimateStrip(if(expanded) 544 else 632,if(expanded) 176 else 88)
         }
         surface.place(view,0,632,1280,88)
-        renderers.add { view.update(it,source.writable,(source as? FytVehicleSource)?.airflowWritable ?: source.writable) }
+        renderers.add { view.update(it,source.writable,source.airflowWritable) }
     }
     private fun home() {
         val outside=AmbientReadout(this,fonts,420,52,40f).apply { dropShadow=true }
@@ -418,7 +413,7 @@ class MainActivity : Activity() {
         val modes=listOf(Airflow.FACE to R.drawable.climate_face,Airflow.FACE_FEET to R.drawable.climate_face_feet,Airflow.FEET to R.drawable.climate_feet,Airflow.FEET_WINDSHIELD to R.drawable.climate_feet_defrost)
         for ((index,entry) in modes.withIndex()) {
             val b=button("",440+index*198,299,178,116,entry.second,hardware=true,description="Airflow ${entry.first.name.lowercase().replace('_',' ')}") { act(VehicleAction.SelectAirflow(entry.first)) }
-            renderers.add { b.airflowFeedback(it,entry.first); b.actionAvailable=if(live) (source as? FytVehicleSource)?.airflowWritable==true else source.writable }
+            renderers.add { b.airflowFeedback(it,entry.first); b.actionAvailable=source.airflowWritable }
         }
         surface.place(FanDivider(this),180,455,920,50)
         for ((index,level) in listOf(1,2,3,4,7).withIndex()) {
