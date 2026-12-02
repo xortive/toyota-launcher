@@ -90,4 +90,24 @@ class NavigationPathTest {
             }
         }
     }
+    @Test fun everyHeaderHasEnglishAndJapaneseTitles() {
+        for(page in Page.entries.filter { it.spec.header && it!=Page.INTERACTION }) {
+            val title=page.spec.title ?: error("$page has no title")
+            assertTrue("$page English title",title.english.isNotBlank())
+            assertTrue("$page Japanese title",title.japanese.isNotBlank())
+            assertEquals(title.japanese,title.text(true)); assertEquals(title.english,title.text(false))
+        }
+        assertFalse(Page.HOME.spec.header); assertFalse(Page.PROJECTION.spec.header)
+    }
+    @Test fun routesFollowTheFramingEachPageGets() {
+        assertTrue(Page.BT_MUSIC in NavigationInventory.routes.getValue(Page.APPS))
+        for(page in Page.entries) {
+            val spec=page.spec; val routes=NavigationInventory.routes.getValue(page)
+            assertEquals("$page strip",spec.strip,Page.HOME in routes || Page.HOME in spec.links)
+            spec.tabs?.let { group -> assertTrue("$page tabs",routes.containsAll(group.pages-page)) }
+            if(spec.header) assertTrue("$page title opens Diagnostics",page==Page.DIAGNOSTICS || Page.DIAGNOSTICS in routes)
+            assertFalse("$page links to itself",page in routes)
+        }
+        assertEquals(NavigationInventory.audioTabs,Page.entries.filter { it.spec.tabs==TabGroup.AUDIO }.toSet())
+    }
 }

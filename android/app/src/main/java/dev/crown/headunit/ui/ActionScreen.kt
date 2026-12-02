@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.widget.*
+import dev.crown.headunit.navigation.Page
 
 /** Serializable full-page task, with no dialog window or callback tied to an old page. */
 data class ActionScreen(
@@ -103,6 +104,15 @@ class ActionScreenView(private val context:Context,private val surface:CrownSurf
 }
 
 private const val DETAIL_WIDTH=1148
+
+/** The INTERACTION page: one action screen; [submit] returns an error to show, or null when handled. */
+class ActionPage(host:PageHost,private val screen:ActionScreen,private val submit:(Int,String)->String?):CrownPage(host,Page.INTERACTION) {
+    private var view:ActionScreenView?=null
+    override val title get()=screen.title
+    override fun build() { view=ActionScreenView(activity,surface,fonts,screen,submit,host::back).also { it.build() } }
+    /** The screen with the text typed so far, saved so Back and recreation keep it. */
+    fun draft()=view?.draft() ?: screen
+}
 
 /** Nested full-page tasks also trim repeated actions instead of forming Back loops. */
 class ActionPath:ArrayList<ActionScreen>() {

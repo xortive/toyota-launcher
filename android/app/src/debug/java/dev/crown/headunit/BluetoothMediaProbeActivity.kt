@@ -11,9 +11,23 @@ import dev.crown.headunit.ui.*
 import java.io.File
 
 /** Synthetic callback/page test. No native Bluetooth, audio or phone commands. */
-class BluetoothMediaProbeActivity:Activity() {
+class BluetoothMediaProbeActivity:Activity(),PageHost {
     private var page:MediaPages?=null
     private lateinit var media:MediaRepository
+    private lateinit var probeSurface:CrownSurface
+    private lateinit var probeFonts:CrownFonts
+    override val activity:Activity get()=this
+    override val surface get()=probeSurface
+    override val fonts get()=probeFonts
+    override val vehicle=dev.crown.headunit.data.MockVehicleSource {}
+    override val vehicleState=dev.crown.headunit.model.VehicleState.demo()
+    override val liveVehicle=false
+    override fun useLiveVehicle(enabled:Boolean) {}
+    override fun navigate(page:dev.crown.headunit.navigation.Page,tab:Boolean) {}
+    override fun back() {}
+    override fun open(screen:ActionScreen) {}
+    override fun updateTitle() {}
+    override fun showing(page:CrownPage)=page===this.page
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
         check(EmulatorPreview.enabled)
@@ -21,8 +35,8 @@ class BluetoothMediaProbeActivity:Activity() {
         media=MediaRepository.get(this); media.freezePreviewUpdates(true)
         media.previewScenario(EmulatorMedia.Scenario.BLUETOOTH)
         applyFixture(intent.getStringExtra("stage") ?: "rich")
-        val surface=CrownSurface(this,hasHeader=true)
-        page=MediaPages(this,surface,CrownFonts(this),"BT_MUSIC",{}, {},openAction={}).also { it.build(); it.attach() }
+        probeSurface=CrownSurface(this,hasHeader=true); probeFonts=CrownFonts(this)
+        page=MediaPages(this,dev.crown.headunit.navigation.Page.BT_MUSIC).also { it.build(); it.attach() }
         setContentView(surface)
     }
     override fun onNewIntent(intent:Intent) { super.onNewIntent(intent); applyFixture(intent.getStringExtra("stage") ?: "rich") }
