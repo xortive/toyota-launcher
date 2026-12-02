@@ -9,12 +9,6 @@ object FytCommands {
     fun supportsStandard(profile: Int?) = profile in isProfiles
     fun supportsDirectAirflow(profile: Int?) = profile in alphardProfiles
     fun key(key: Int, command: Int = 0) = FytCommand(command, intArrayOf(key, 1), intArrayOf(key, 0))
-    fun alphardFrame(key: Int, pressed: Int): IntArray {
-        require(key in 26..29 && pressed in 0..1)
-        val frame=intArrayOf(0x5a,0xa5,0x02,0x3d,key,pressed,0)
-        frame[6]=frame.take(6).sum() and 0xff
-        return frame
-    }
     fun amplifier(setting: AmpSetting, value: Int): FytCommand {
         require(value in setting.minimum..setting.maximum)
         val parameter = when(setting) {

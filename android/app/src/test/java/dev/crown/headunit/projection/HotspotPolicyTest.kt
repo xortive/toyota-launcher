@@ -2,13 +2,17 @@ package dev.crown.headunit.projection
 import org.junit.Assert.*
 import org.junit.Test
 class HotspotPolicyTest {
-    @Test fun projectionPrefersSupportedFiveGhzAndPreservesUsableChannels() {
-        assertEquals(HotspotPolicy.Radio(1,36),HotspotPolicy.radio(0,true))
-        assertEquals(HotspotPolicy.Radio(1,149),HotspotPolicy.radio(149,true))
-        assertEquals(HotspotPolicy.Radio(1,36),HotspotPolicy.radio(11,true))
-        assertEquals(HotspotPolicy.Radio(1,36),HotspotPolicy.radio(165,true))
-        assertEquals(HotspotPolicy.Radio(0,1),HotspotPolicy.radio(149,false))
-        assertEquals(HotspotPolicy.Radio(0,11),HotspotPolicy.radio(11,false))
+    @Test fun projectionUsesFiveGhzChannelsLegalInTheRegion() {
+        val us=WifiRegions.find("US"); val de=WifiRegions.find("DE")
+        assertEquals(HotspotPolicy.Radio(1,36),HotspotPolicy.radio(us,-1))
+        assertEquals(HotspotPolicy.Radio(1,165),HotspotPolicy.radio(us,165))
+        assertEquals(HotspotPolicy.Radio(1,36),HotspotPolicy.radio(us,52)) // DFS channel
+        assertEquals(HotspotPolicy.Radio(1,36),HotspotPolicy.radio(de,149)) // UNII-3 is not open for this in Germany
+        assertEquals(HotspotPolicy.Radio(1,44),HotspotPolicy.radio(de,44))
+    }
+    @Test fun unknownStoredRegionFallsBackToUnitedStates() {
+        assertEquals("US",WifiRegions.find("XX").code)
+        assertEquals("US",WifiRegions.find(null).code)
     }
     @Test fun validSavedCredentialsArePreservedAndUtf8SsidIsBounded() {
         assertTrue(HotspotPolicy.validCredentials("Saved AP","savedpassword"))

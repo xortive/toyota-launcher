@@ -108,19 +108,20 @@ class CrownButton(context: Context, private val fonts: CrownFonts, w: Int, h: In
     private val faceW=w.toFloat(); private val faceH=h.toFloat()
     private val normalShader=LinearGradient(0f,0f,0f,faceH,Color.rgb(62,88,91),Color.rgb(10,24,28),Shader.TileMode.CLAMP)
     private val selectedShader=LinearGradient(0f,0f,0f,faceH,CrownPalette.selectedTop,CrownPalette.selectedBottom,Shader.TileMode.CLAMP)
+    // Climate feedback reassigns these on every vehicle callback; redraw only on real changes.
     var textSizeOverride:Float? = null
-        set(value) { field=value; invalidate() }
+        set(value) { if(field!=value) { field=value; invalidate() } }
     var selectedState: Boolean = false
-        set(value) { field=value; isSelected=value; invalidate() }
+        set(value) { if(field!=value) { field=value; isSelected=value; invalidate() } }
     var pendingState:Boolean=false
-        set(value) { field=value; invalidate() }
+        set(value) { if(field!=value) { field=value; invalidate() } }
     var displayLabel: String = label
-        set(value) { field=value; invalidate() }
+        set(value) { if(field!=value) { field=value; invalidate() } }
     var ellipsizeLabel=false
     var detailLabel: String? = null
-        set(value) { field=value; invalidate() }
+        set(value) { if(field!=value) { field=value; invalidate() } }
     var displayIcon: Int? = iconId
-        set(value) { field=value; invalidate() }
+        set(value) { if(field!=value) { field=value; invalidate() } }
     init { isClickable=true; isFocusable=true; contentDescription=description }
     override fun drawableStateChanged() { super.drawableStateChanged(); invalidate() }
     override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {

@@ -20,21 +20,6 @@ class FytProbeService : Service() {
                     } finally { request.recycle(); response.recycle() }
                     val intent=Intent(requestIntent)
                     val testId=intent.getStringExtra("testId") ?: "manual"
-                    if(intent.getBooleanExtra("ampSweep",false)) {
-                        // Explicit ADB diagnostic: raw byte range, without feedback subscriptions.
-                        for(value in 255 downTo 40) {
-                            val packet=Parcel.obtain()
-                            try {
-                                packet.writeInterfaceToken("com.syu.ipc.IRemoteModule")
-                                packet.writeInt(1030)
-                                packet.writeIntArray(intArrayOf(227,0x84,2,7,value))
-                                packet.writeFloatArray(null); packet.writeStringArray(null)
-                                check(module.transact(1,packet,null,IBinder.FLAG_ONEWAY))
-                            } finally { packet.recycle() }
-                        }
-                        Log.i("CrownProbe","Sweep submitted: 216 amplifier values, 255 down to 40")
-                        return@Thread
-                    }
                     val command=intent.getIntExtra("command",-1)
                     val rawCan=intent.getBooleanExtra("rawCan",false)
                     val captureSeconds=intent.getIntExtra("captureSeconds",0)
@@ -53,7 +38,7 @@ class FytProbeService : Service() {
                             else -> false
                         })
                     }
-                    if(command==1030 && values.size>=5 && values[1]==0x84 && values[3]==7) require(values[4] in 40..255)
+                    if(command==1030 && values.size>=5 && values[1]==0x84 && values[3]==7) require(values[4] in 40..127)
                     val latest=java.util.concurrent.ConcurrentHashMap<Int,String>()
                     val callback=object : Binder() {
                         override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {

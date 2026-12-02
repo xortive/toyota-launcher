@@ -5,8 +5,6 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.LinearGradient
 import android.graphics.Shader
-import android.os.Handler
-import android.os.Looper
 import android.view.*
 import android.widget.FrameLayout
 import dev.crown.headunit.projection.ProjectionService
@@ -15,7 +13,6 @@ import dev.crown.headunit.projection.ProjectionPhase
 
 /** Video is decoded at its negotiated size; layout scaling preserves the whole projection. */
 class ProjectionHostView(context:Context,private val preview:Boolean=false):FrameLayout(context),SurfaceHolder.Callback {
-    private val main=Handler(Looper.getMainLooper())
     private val surface=SurfaceView(context)
     private val message=ProjectionConnectionView(context)
     private val notice=android.widget.TextView(context).apply {
@@ -85,12 +82,13 @@ class ProjectionHostView(context:Context,private val preview:Boolean=false):Fram
                 owner?.androidAutoTouch(copy); copy.recycle()
                 return@setOnTouchListener true
             }
-            when(motion.actionMasked) {
-                MotionEvent.ACTION_DOWN,MotionEvent.ACTION_MOVE,MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL -> {
-                    val down=motion.actionMasked!=MotionEvent.ACTION_UP && motion.actionMasked!=MotionEvent.ACTION_CANCEL
-                    owner?.touch((motion.x*1280/view.width).toInt(),(motion.y*632/view.height).toInt(),down)
-                }
+            val phase=when(motion.actionMasked) {
+                MotionEvent.ACTION_DOWN -> dev.crown.headunit.projection.TouchPhase.PRESS
+                MotionEvent.ACTION_MOVE -> dev.crown.headunit.projection.TouchPhase.DRAG
+                MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL -> dev.crown.headunit.projection.TouchPhase.RELEASE
+                else -> null
             }
+            if(phase!=null)owner?.touch((motion.x*1280/view.width).toInt(),(motion.y*632/view.height).toInt(),phase)
             true
         }
     }
@@ -101,7 +99,7 @@ class ProjectionHostView(context:Context,private val preview:Boolean=false):Fram
         else message.update("LINK PHONE","Phone connection needs setup")
     }
     override fun onDetachedFromWindow() {
-        main.removeCallbacksAndMessages(null); ProjectionService.unobserveAvailability(availability); owner?.unobserveStatus(observer)
+        ProjectionService.unobserveAvailability(availability); owner?.unobserveStatus(observer)
         attachedSurface?.let { owner?.detach(it) }; owner=null; attachedSurface=null
         super.onDetachedFromWindow()
     }

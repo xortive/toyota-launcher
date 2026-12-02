@@ -116,7 +116,15 @@ class NativeRadioController(private val context:Context,private val active:()->B
         emit()
         if(delay!=null)worker.schedule({ initialize(state,lease,sourceEpoch) },delay,TimeUnit.MILLISECONDS)
     }
-    private fun emit() { val snapshot=state;val generation=epoch; main.post { if(!closed && epoch==generation) changed(snapshot) } }
+    private var emitted:RadioState?=null
+    private var emittedEpoch=-1
+    /** The 1 s poll emits every second; a state already posted for this epoch is not posted again. */
+    @Synchronized private fun emit() {
+        val snapshot=state;val generation=epoch
+        if(snapshot==emitted && generation==emittedEpoch)return
+        emitted=snapshot;emittedEpoch=generation
+        main.post { if(!closed && epoch==generation) changed(snapshot) }
+    }
     private fun area(result:Bundle) {
         result.getIntArray("radiorangs")?.takeIf { it.size>=9 }?.let { ranges=it }
         if(result.containsKey("RadioArea")) state=state.apply(2,intArrayOf(result.getInt("RadioArea")-1),null)

@@ -3,8 +3,11 @@
 Implementation date: 11 October 2026. This replaces the service's two-second
 connection loop and the USB/wireless receiver `tick()` paths. Existing CarPlay and
 Android Auto engines, video geometry, climate controls and FYT audio commands are
-preserved. The October 10 CC3L wireless CarPlay success predates this refactor;
-this version has **not** been validated with phones on the CC3L.
+preserved. The October 10 CC3L wireless CarPlay success predates this refactor.
+The user later confirmed wireless CarPlay connects with this coordinator after the
+Bluetooth identity replay fix (see the audio focus correction below). The always-5 GHz
+hotspot, frame-rate setting, callback-mode decoder and touch thread have not yet run
+with a phone on the CC3L.
 
 ## Ownership and inputs
 
@@ -15,6 +18,10 @@ negotiation or teardown deadlines. Binder callbacks, USB broadcasts, repository
 observers and transport threads enqueue generation-tagged results. Retired native
 clients unlink their death recipients; stale accepted RFCOMM/TCP sockets close.
 Receiver rebinds and every protocol timer are cancellable one-shot tasks.
+CarPlay touches bypass both the coordinator executor and the native command lane.
+A dedicated display-priority thread sends command 202 after checking the volatile
+session state, and merges drag samples that queue behind a slow Binder call. A
+failed touch is logged rather than failing the session.
 
 Observers and USB broadcasts are registered before startup reconciliation. A
 persisted owned-AP marker permits cleanup after process recreation. Service
@@ -176,14 +183,14 @@ Matched protocol behavior: missing-Binder property edge and 20/800 ms timing
 (`f.c.run`); listener transaction 3 and Binder-death notification (`f.c`);
 Bluetooth identity `226`; wireless notification `109=1`; hotspot-control bundles;
 network handoff `225` then 800 ms then `200 [1]`; wired `200 [0]`; audio-off property;
-external FYT Bluetooth on this CC3L. Crown prefers supported 5 GHz for projection;
-fallback channels remain **36/1**.
+external FYT Bluetooth on this CC3L. Crown always uses 5 GHz for projection, on a
+channel legal in the selected Wi-Fi region.
 
 | Current parity / deliberate difference | Behavior |
 | --- | --- |
 | Receiver supervision | Factory property edge, 20/800 ms timings, death notifications and indefinite readiness supervision are implemented independently of phone attempts. |
 | Existing sessions and driver side | Live native state is adopted without duplicate start or receiver reinitialization; idle initialization uses CAN 7/1003 for driver side. Fresh initialization supplies command 213 with a Home label and generated local Home icon; factory fullscreen geometry is replaced by Crown's climate viewport. |
-| AP country/channel | Crown configures the United States (`US`), prefers supported 5 GHz, preserves a usable preferred channel, and uses 36/1 fallbacks. |
+| AP country/channel | Crown applies the Wi-Fi region chosen in Launcher settings (default United States), always uses 5 GHz, keeps the factory preferred channel when it is legal there without radar detection, and otherwise uses channel 36. |
 | Bluetooth | All discovered incoming control prefixes and outgoing Android-bridge states/data are implemented for this APK; CC3L external FYT transport remains native-owned. |
 | Keys/screen/power | Recovered native key mappings are forwarded; screen-off preserves audio; power wake reconciles the preferred phone mode. Volume is not duplicated. |
 | Audio | Factory mixer/focus routes and three-second route-release grace are implemented. FM remains selected during navigation instead of copying the factory's possible source/UI takeover. |
@@ -373,14 +380,22 @@ without switching Wi-Fi. An ordinary sideload/emulator fails with an actionable
 setup message. There is no local-only hotspot fallback.
 
 The controller preserves valid saved SSID/password and writes WPA2/CCMP settings.
-Crown sets the Wi-Fi country code to `US` and prefers 5 GHz when the device reports
-support. `CONNECTIVITY_INTERNAL` permission provides country-code access.
-The factory `persist.lsec.carlink.apband` preference no longer overrides that choice.
-`syu.wifi.apChannel` is retained when it is a supported non-DFS 5 GHz channel
-(36, 40, 44, 48, 149, 153, 157 or 161); otherwise 5 GHz uses channel 36.
-For 2.4 GHz, preferred channels 1–11 are retained and the fallback is channel 1.
-Both projection adapters use the resulting saved configuration. An existing native
-session keeps its adopted hotspot until reconnect.
+Crown applies the Wi-Fi region chosen in **Launcher settings → Wi-Fi region**
+(default United States) as the Wi-Fi country code, and always configures the
+projection AP for 5 GHz. `CONNECTIVITY_INTERNAL` permission provides country-code access.
+Android 10's `is5GHzBandSupported()` reads the ordinary Wi-Fi interface and reports
+false whenever ordinary Wi-Fi is off, which is the state Crown keeps between
+projection attempts, so the band is not derived from it. The factory
+`persist.lsec.carlink.apband` preference is not consulted. If the AP cannot start on
+5 GHz, Android rejects the start and the attempt fails instead of moving to 2.4 GHz.
+Each region lists its 5 GHz channels that need no radar detection (DFS): 36–48
+everywhere, plus 149–165 in the United States, Canada, Mexico, China, Hong Kong,
+Singapore, Australia and New Zealand, and 149–161 in South Korea.
+`syu.wifi.apChannel` is retained when it is in that list; otherwise Crown uses the
+region's first channel, 36. The settings row shows the region and resulting channel.
+A region change applies when the next hotspot is created. Both projection adapters
+use the resulting saved configuration. An existing native session keeps its adopted
+hotspot until reconnect.
 
 The Android 10 contracts used here are documented in the primary framework source:
 [WifiManager SoftAP and saved configuration](https://raw.githubusercontent.com/aosp-mirror/platform_frameworks_base/android-10.0.0_r1/wifi/java/android/net/wifi/WifiManager.java)
@@ -406,7 +421,7 @@ Recording continues, and later rotation leaves saved snapshots unchanged.
 Each tap creates a separate snapshot. Saved snapshots remain until manually removed.
 
 Logs include connection attempts, native audio/voice/call events, audio-focus plans
-and changes, mixer routes, configured Wi-Fi band/channel and US country selection.
+and changes, mixer routes, configured Wi-Fi band/channel and Wi-Fi region.
 The configured channel comes from Android's hotspot configuration.
 Every ten seconds during an active attempt, `process`, `system-cpu` and `network`
 samples record CPU, memory and available interface traffic/error/drop counters.
@@ -415,11 +430,12 @@ source and `network-interfaces` lists the interfaces. App-UID traffic is explici
 scoped to Crown when system interface counters are unavailable.
 
 `Video stats` aggregates packet sizes, local-socket read waits, decoder input waits,
-queued/rendered buffers, surface changes and decoder failures over ten-second
+queued/presented buffers, surface changes and decoder failures over ten-second
 windows. `readMaxMs` includes waiting on the phone, Wi-Fi and factory receiver;
-`inputWaitMaxMs` measures the decoder side. Windows close on the next packet or
-socket closure, so a blocked read delays its summary. Audio underruns inside the
-factory receiver require that receiver's own diagnostics.
+`inputWaitMaxMs` measures the decoder side. `pending`/`pendingMax` count frames
+queued to the decoder that its callbacks have not yet presented. Windows close
+on the next packet or socket closure, so a blocked read delays its summary. Audio
+underruns inside the factory receiver require that receiver's own diagnostics.
 
 Messages use numeric state and timing fields. Credential and phone-identity
 payloads are excluded, and persistent logs redact network addresses.
@@ -462,7 +478,7 @@ first establish clean ownership.
 
 ## Verified evidence and remaining validation
 
-The 202 passing JVM tests exercise all four successful transport paths, command sequencing,
+The JVM test suite (452 tests passing) exercises all four successful transport paths, command sequencing,
 duplicate/stale/out-of-order events, wired arbitration, explicit cancellation,
 calls, AP/native transport loss, deadlines, indefinite clean retries, cooldowns, failed teardown,
 and originally enabled/disabled Wi-Fi restoration.
@@ -515,8 +531,10 @@ guidance; it did not connect a phone.
 
 The separate [CC3L hotspot probe](projection-hotspot-cc3l-results.json) passed
 privileged AP/tether/interface readiness, clean teardown and restoration of
-initially enabled ordinary Wi-Fi on 11 October. It did not connect a phone or
-verify native CarPlay Binder/property access after platform signing.
+initially enabled ordinary Wi-Fi on 11 October. It ran under the earlier band policy
+and recorded 2.4 GHz channel 1.
+It did not connect a phone or verify native CarPlay Binder/property access after
+platform signing.
 
 Required CC3L validation remains: wired/wireless iPhone and Android phones; cold
 boot and remembered autoconnect; repeated Bluetooth/projection selection; Wi-Fi

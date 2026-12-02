@@ -106,7 +106,7 @@ Debug-only activities require `android.permission.DUMP` to launch, so shell can 
 
 `ProjectionSessionProbeActivity` is a temporary decoder/viewport test, not the launcher UI. It keeps the stock native listener for transport/audio, opens the Java video socket, submits the recovered display initialization sequence, decodes length-prefixed H.264, and forwards single-finger touch through command 202. It requires a disconnected phone before configuration. Closing the test stops the temporary session and opens stock Car Link to reapply its configuration.
 
-The decoder rejects a visible size other than 1280×544 instead of accepting a stretched fullscreen stream. It reports crop dimensions from MediaCodec output. Wire packet parsing and viewport serialization have unit tests. Successful video, touch, audio and Android Auto sessions remain required before the launcher stage.
+The probe takes its surface size, touch mapping and receiver configuration from the launcher's `ProjectionViewport` (1280×632, 60 fps). The decoder rejects a visible size other than the configured viewport instead of accepting a stretched fullscreen stream, and reports crop dimensions from MediaCodec output. Wire packet parsing and viewport serialization have unit tests.
 
 ## Reproduction
 
@@ -118,11 +118,17 @@ Do not run another ownership probe during an active session. Do not register a c
 
 ## Source references
 
-Existing static evidence is in [the handoff](teyes-cc3l-handoff.md). Local extracted sources include `f/c.java`, `f/e.java`, `f/i.java`, `c/m.java`, `com/syu/carlink/CarLinkService.java`, and `com/syu/carlink/carplay/a.java`. The source APK version matches the installed receiver. Decoder routines that JADX initially skipped were inspected using a fresh single-class decompile with `--show-bad-code`; the stream length is a little-endian integer immediately preceding the Annex B start code.
+Existing static evidence is in [the original handoff](../../docs/history/teyes-cc3l-handoff.md). Local extracted sources include `f/c.java`, `f/e.java`, `f/i.java`, `c/m.java`, `com/syu/carlink/CarLinkService.java`, and `com/syu/carlink/carplay/a.java`. The source APK version matches the installed receiver. Decoder routines that JADX initially skipped were inspected using a fresh single-class decompile with `--show-bad-code`; the stream length is a little-endian integer immediately preceding the Annex B start code.
 
 ## Expanded viewport and collapsible controls
 
-The current viewport is **1280×632**, leaving a single 88px climate row.
+The current viewport is **1280×632**, leaving a single 88px climate row. The frame
+rate sent in command 218 is chosen in **Launcher settings → CarPlay frame rate**:
+60 fps by default, or 30 fps. Both divide a 60 Hz panel evenly. A change is applied
+through the full idle configuration sequence when the next connection attempt starts.
+The receive thread reads packets and owns the decoder. The decoder runs in MediaCodec
+callback mode on a display-priority thread, which presents each decoded frame as soon
+as it is ready instead of waiting for the next packet.
 Live decoder output confirmed `crop-right=1279`, `crop-bottom=631`
 (coded height 640). Expanding the row overlays another 88px above it;
 the projection Surface and negotiated size remain unchanged. The controls
@@ -139,13 +145,13 @@ The installed `com.syu.carlink` version 2.25.1023.1625 (version code 2125102316)
 - Native command 226 supplies the headunit Bluetooth name and MAC. On this headunit, `sys.fyt.bluetooth_type=8` selects the external FYT Bluetooth branch. The stock Android RFCOMM bridge belongs to the internal-Bluetooth branch and is not used here.
 - `f.c.n` serializes integer values followed by individual strings into the receiver Binder parcel, matching Crown's new commands.
 
-Crown now automatically reserves a local-only hotspot, passes the actual network credentials to the same native receiver, supplies FYT Bluetooth identity, and starts the wireless session when the paired phone is connected and CarPlay is the chosen phone mode. It releases the hotspot when leaving CarPlay mode and clears readiness after hotspot loss. Credentials are not logged. Android location permission is requested from Link Phone and the choice continues after permission is granted. Android 10 also requires the system location switch for this public hotspot API.
+Crown starts its own SoftAP hotspot through the privileged Android 10 tethering APIs, passes the actual network credentials to the same native receiver, supplies FYT Bluetooth identity, and starts the wireless session when the paired phone is connected and CarPlay is the chosen phone mode. The hotspot always uses 5 GHz on a channel that needs no radar detection for the Wi-Fi region chosen in Launcher settings (United States by default). Credentials are not logged. Wireless projection does not request Android location permission. The APK must be platform-signed for these APIs; see [Privileged deployment](projection-coordinator.md#privileged-deployment). There is no local-only hotspot fallback.
 
-The OEM package has privileged tethering permissions; Crown uses the ordinary-app local-only hotspot API. Live testing confirmed wireless CarPlay connects when ordinary Wi-Fi is explicitly disabled first. Automated Wi-Fi switching/restoration and repeated mode switching still require verification of the updated build. See the live findings below.
+Live testing confirmed wireless CarPlay connects when ordinary Wi-Fi is explicitly disabled first. See the live findings below.
 
 ## Live wireless CarPlay findings (2026-10-10)
 
-On the CC3L, starting the local-only hotspot while ordinary Wi-Fi remained enabled
+On the CC3L, starting the earlier local-only hotspot while ordinary Wi-Fi remained enabled
 reached Bluetooth/iAP2 authentication but did not establish a CarPlay video session.
 The stock CarLink app connected successfully. Repeating Crown's connection with
 ordinary Wi-Fi explicitly disabled first also connected successfully, as confirmed
@@ -158,10 +164,9 @@ Wi-Fi when Crown switched it off. Native receiver recovery follows the stock app
 projection phones, and video socket shutdown wakes a blocked accept so reconnects
 can bind the socket again.
 
-The sideloaded headunit APK intentionally targets API 28 while compiling against API
-35. Android 10 rejects ordinary-app `WifiManager.setWifiEnabled` calls from apps
-targeting API 29 or newer; this compatibility target enables the Wi-Fi transition
-without root, a second APK, or manual ADB commands. See the
+The sideloaded headunit APK targets API 28 while compiling against API 35, so that
+`WifiManager.setWifiEnabled` keeps working for the ordinary-Wi-Fi transition on
+Android 10. See the
 [Android Wi-Fi API contract](https://developer.android.com/reference/android/net/wifi/WifiManager#setWifiEnabled(boolean)).
 This build targets the Android 10 FYT headunit rather than Google Play distribution.
 
@@ -170,10 +175,12 @@ including during receiver and network preparation, and uses the launcher's strip
 background, Noto Sans JP typography, and yellow gradient heading. Emulator inspection:
 `adb shell am start -n dev.crown.headunit/.MainActivity --es preview-page PROJECTION --ez preview-connecting true`.
 
-## Current connection reliability and transition trace
+## Connection reliability
 
-Wireless connection has succeeded, but subsequent live use showed intermittent
-automatic connection and repeated mode switching. See [BT → wireless CarPlay: current
-implementation](bt-to-carplay.md) for the complete startup/teardown sequence, native
-commands, timeouts, confirmed observations, and recovery gaps. Successful individual
-sessions do not establish that automatic reconnection is reliable.
+Wireless connection has succeeded, but live use of the October 10 build showed
+intermittent automatic connection and repeated mode switching. The current
+event-driven startup/teardown sequence, native commands, deadlines and recovery are
+described in [Event-driven phone connection](projection-coordinator.md); the
+superseded October 10 polling flow is preserved in
+[docs/history/bt-to-carplay.md](../../docs/history/bt-to-carplay.md). Successful
+individual sessions do not establish that automatic reconnection is reliable.

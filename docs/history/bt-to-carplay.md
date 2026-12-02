@@ -1,6 +1,6 @@
 # Bluetooth audio → wireless CarPlay: October 10 implementation
 
-Superseded on October 11 by the [event-driven coordinator](projection-coordinator.md).
+Superseded on October 11 by the [event-driven coordinator](../../android/docs/projection-coordinator.md).
 The polling/local-only flow below is historical test evidence, not the current implementation.
 
 This documents the code currently installed on the CC3L, following the October 10,
@@ -268,12 +268,12 @@ reset the attempt before retrying, rather than leave CONNECTING indefinitely.
 
 ## Source map
 
-- [Phone selection and source ownership](../app/src/main/java/dev/crown/headunit/media/MediaRepository.kt)
-- [Link Phone UI and permissions](../app/src/main/java/dev/crown/headunit/ui/MediaPages.kt)
-- [Coordinator, start gates, and callbacks](../app/src/main/java/dev/crown/headunit/projection/ProjectionService.kt)
-- [Wi-Fi switch, hotspot, and restoration](../app/src/main/java/dev/crown/headunit/projection/WirelessHotspot.kt)
-- [Native Binder command serialization](../app/src/main/java/dev/crown/headunit/projection/NativeProjectionClient.kt)
-- [Factory native service recovery](../app/src/main/java/dev/crown/headunit/projection/NativeProjectionStartup.kt)
-- [Native notification parsing](../app/src/main/java/dev/crown/headunit/projection/ProjectionListener.kt)
-- [Connection overlay](../app/src/main/java/dev/crown/headunit/ui/ProjectionHostView.kt)
-- [Video socket and decoder](../app/src/main/java/dev/crown/headunit/projection/ProjectionVideoReceiver.kt)
+- [Phone selection and source ownership](../../android/app/src/main/java/dev/crown/headunit/media/MediaRepository.kt)
+- [Link Phone UI and permissions](../../android/app/src/main/java/dev/crown/headunit/ui/MediaPages.kt)
+- [Coordinator, start gates, and callbacks](../../android/app/src/main/java/dev/crown/headunit/projection/ProjectionService.kt)
+- [Wi-Fi switch, hotspot, and restoration](../../android/app/src/main/java/dev/crown/headunit/projection/WirelessHotspot.kt)
+- [Native Binder command serialization](../../android/app/src/main/java/dev/crown/headunit/projection/NativeProjectionClient.kt)
+- [Factory native service recovery](../../android/app/src/main/java/dev/crown/headunit/projection/NativeProjectionStartup.kt)
+- [Native notification parsing](../../android/app/src/main/java/dev/crown/headunit/projection/ProjectionListener.kt)
+- [Connection overlay](../../android/app/src/main/java/dev/crown/headunit/ui/ProjectionHostView.kt)
+- [Video socket and decoder](../../android/app/src/main/java/dev/crown/headunit/projection/ProjectionVideoReceiver.kt)

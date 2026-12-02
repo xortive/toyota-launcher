@@ -22,7 +22,6 @@ class FytProjectionAudio(context:Context,private val event:(String)->Unit,
     private val expiration=Runnable { synchronized(this) { if(!closed) { scheduledDeadline=null; apply(policy.expire()) } } }
     val snapshot:ProjectionAudioSnapshot get()=synchronized(this) { policy.snapshot }
     fun start() { media.start() }
-    fun selectMedia() { if(media.projectionSelected()) media.systemCommand(0,10) }
     @Synchronized fun sourceChanged() { if(!closed) apply(policy.source(media.policy.selected==AudioSource.CARPLAY)) }
     @Synchronized fun media(active:Boolean) {
         if(closed)return

@@ -1,8 +1,8 @@
 # Firmware leads
 
-Font decoding is now successful. See [firmware-fonts/README.md](firmware-fonts/README.md) and [the comparison gallery](firmware-fonts/index.html). The notes below describe earlier investigation stages and are superseded on font-format recovery: the main 16×16 and 12×16 JIS banks and several embedded monochrome banks now have SVG and TTF exports. Their use by the climate UI remains unconfirmed.
+Font decoding is now successful. See [firmware-fonts/README.md](firmware-fonts/README.md); its comparison gallery, `research/firmware-fonts/index.html`, is gitignored and is regenerated locally by `scripts/extract-firmware-fonts.py`. The notes below describe earlier investigation stages and are superseded on font-format recovery: the main 16×16 and 12×16 JIS banks and several embedded monochrome banks now have SVG and TTF exports. Their use by the climate UI remains unconfirmed.
 
-Read-only inspection on 2026-10-07. The implementation uses reconstructed SVGs; it does not claim to use the OEM climate assets or OEM fonts.
+Read-only inspection on 2026-10-07. The launcher draws its airflow and fan symbols from sourced ISO 7000 vectors (`scripts/import-iso-icons.py`, provenance in `assets/vendor/iso7000/manifest.json`) and draws labels and numerals with Noto Sans JP and Crown Mono (`assets/fonts`). It does not use the OEM climate assets or OEM fonts.
 
 Source CD extraction: `/Users/malonso/Downloads/86271_V253B0`.
 
@@ -22,6 +22,4 @@ Its `denso-resources/index.json` records these named font candidates in `LOADING
 
 Offsets/sizes above are from the existing extraction index, not independently revalidated. The prior scripts include climate shape matching and raw fan searches; this pass did not redo that extraction work. No confirmed climate asset was found during this bounded inspection.
 
-Prototype revision: replaced the Hiragino/Helvetica substitute lettering and generic icons with perspective-corrected contours traced from the supplied JPGs. See `traced-assets.json` for source coordinates, thresholds, and viewBoxes. Labels and the three photographed temperature strings use static SVG outlines; other temperature values still use a system sans-serif fallback. This recovers photographed contours, not the underlying firmware font or lossless OEM pictograms. The two 30,080-byte font resources divide into 940 32-byte records; their initial 16×16 bit patterns resemble circled numerals, rather than establishing a mapping for the climate labels. No complete glyph map was recovered.
-
-Clean-vector revision: the production SVGs now use manually fitted geometry and expanded uniform strokes from `scripts/clean-assets.swift`; raw screenshot traces are preserved in `research/raw-traces`. Japanese label structures and condensed Latin lettering are rebuilt from the measured contours. All numeric temperatures now use the complete custom vector numeral set; no system font fallback remains for the climate display. This optical reconstruction does not establish the original font identity.
+Superseded prototype stages: the first prototype traced perspective-corrected contours from the supplied dashboard photographs, and a later revision replaced them with hand-fitted vector geometry and font-outlined labels. Both pipelines and their outputs have been removed from the repository and remain in git history. The two 30,080-byte font resources divide into 940 32-byte records; their initial 16×16 bit patterns resemble circled numerals, but no mapping to the climate labels was established and no complete glyph map was recovered.

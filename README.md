@@ -34,7 +34,7 @@ These GIFs are recorded from the debug emulator with mocked vehicle, radio, Blue
 
 Vehicle integration targets FYT's `com.syu.ms` Binder service and the tested Lexus IS300 CAN profile used by this Crown installation. This is an active hardware-specific project, not a universal Toyota adapter.
 
-Wired CarPlay has been tested on the headunit. Wireless setup is implemented but still needs phone testing. Wired and wireless Android Auto are implemented using the installed CarLink receiver. Emulator checks cover JNI startup, wireless discovery messages, the Wi-Fi endpoint, native TCP transport and H.264 decoding; a real Android phone session has not yet been tested. Its preview GIF remains a UI stand-in. Other hardware verification gaps and the one-time OEM service/overlay setup are documented in the [Android implementation README](android/README.md) and [projection integration notes](android/docs/projection-integration.md) and [Android Auto implementation](android/docs/android-auto.md).
+Wired and wireless CarPlay have both connected on the headunit. CarPlay music cut-outs, mid-song loudness changes and blank Now Playing text are still open, and the latest 5 GHz hotspot, video decoder and touch changes have not yet run with a phone on the car. Wired and wireless Android Auto are implemented using the installed CarLink receiver. Emulator checks cover JNI startup, wireless discovery messages, the Wi-Fi endpoint, native TCP transport and H.264 decoding; a real Android phone session has not yet been tested. Its preview GIF remains a UI stand-in. Other hardware verification gaps and the one-time OEM service/overlay setup are documented in the [Android implementation README](android/README.md), the [phone connection coordinator](android/docs/projection-coordinator.md) and the [Android Auto implementation](android/docs/android-auto.md).
 
 The installed Android package remains `dev.crown.headunit` so existing installations and preferences can be updated in place. The project and application label are Toyota Launcher.
 
@@ -44,11 +44,25 @@ Requires JDK 17 and the Android SDK (compile SDK 35, minimum device API 26). Set
 
 ```sh
 ./scripts/build-android.sh
+```
+
+The build script regenerates shared assets, builds the debug APK, and runs unit tests and lint. Debug builds on an Android emulator use interactive mocks automatically; physical headunits and release builds use the hardware services.
+
+On an emulator, install the debug APK directly:
+
+```sh
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 adb shell am start -n dev.crown.headunit/.MainActivity
 ```
 
-The build script regenerates shared assets, builds the debug APK, and runs unit tests and lint. Debug builds on an Android emulator use interactive mocks automatically; physical headunits and release builds use the hardware services. See [Android setup and integration](android/README.md) before installing on a headunit.
+The CC3L headunit runs a platform-signed copy, which the projection hotspot needs for its privileged Wi-Fi APIs. Sign the debug APK with the helper, which first checks the headunit's framework certificate, then update in place (`HEADUNIT` is the headunit's ADB serial, such as its IP and port):
+
+```sh
+python3 scripts/sign-cc3l-apk.py --serial HEADUNIT
+adb -s HEADUNIT install --no-streaming -r android/app/build/outputs/apk/platform-debug/Crown-platform-debug.apk
+```
+
+Never install the ordinary debug APK over the platform-signed car install. See [privileged deployment](android/docs/projection-coordinator.md#privileged-deployment) and [Android setup and integration](android/README.md) before installing on a headunit.
 
 ## Regenerate release GIFs
 

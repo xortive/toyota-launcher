@@ -75,6 +75,21 @@ class FeedbackTest {
             assertEquals(Temperature.Low,passengerOnly.passenger)
         }
     }
+    @Test fun zonesReDecodeRawCallbacksAfterSwapOrUnitChange() {
+        val parser=FytFeedback()
+        val raw=mapOf(27 to intArrayOf(16),28 to intArrayOf(5))
+        val state=parser.apply(parser.apply(VehicleState().copy(fan=3),27,raw[27]),28,raw[28])
+        parser.reverseSides=true
+        val swapped=parser.zones(state,raw)
+        assertEquals(Temperature.Numeric(200),swapped.driver)
+        assertEquals(Temperature.Numeric(255),swapped.passenger)
+        assertEquals(3,swapped.fan)
+        parser.unit=TemperatureUnit.FAHRENHEIT
+        assertEquals(Temperature.Numeric(770,TemperatureUnit.FAHRENHEIT),parser.zones(swapped,raw).passenger)
+        val driverOnly=parser.zones(state,mapOf(28 to intArrayOf(-3)))
+        assertEquals(Temperature.High,driverOnly.driver)
+        assertEquals(Temperature.Unknown,driverOnly.passenger)
+    }
     @Test fun demoDualOffCopiesRightDriverSetpointOntoPassenger() {
         for (driver in listOf(Temperature.Numeric(235), Temperature.Low, Temperature.High)) {
             val separate=VehicleState.demo().copy(driver=driver,passenger=Temperature.Numeric(205))

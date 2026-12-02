@@ -9,7 +9,6 @@ import java.util.concurrent.Executors
 /** Recovered FYT wire contract. Control writes originate from explicit UI actions; startup queries only request reports. */
 class FytVehicleSource(
     private val context: Context,
-    private val feedback: FytFeedback,
     private val changed: (VehicleState) -> Unit,
     private val status: (String) -> Unit,
     private val raw: (Int, IntArray?) -> Unit,
@@ -53,6 +52,21 @@ class FytVehicleSource(
     private var bound = false
     @Volatile private var generation = 0
     @Volatile private var state = VehicleState()
+    private val feedback = FytFeedback()
+    // Latest non-empty zone temperature callbacks (27/28), kept so a unit or side change can re-decode them.
+    private val rawZones = mutableMapOf<Int, IntArray>()
+    private val settingsChanged: () -> Unit = {
+        loadSettings()
+        if (running) { state = feedback.zones(state, rawZones); publish() }
+    }
+    private fun loadSettings() {
+        feedback.unit = FytCallbackSettings.unit(context)
+        feedback.reverseSides = FytCallbackSettings.reverseSides(context)
+    }
+    private fun decode(code: Int, values: IntArray?) {
+        if ((code == 27 || code == 28) && values != null && values.isNotEmpty()) rawZones[code] = values
+        state = feedback.apply(state, code, values)
+    }
     @Volatile private var module: IBinder? = null
     private var toolkit: IBinder? = null
     private var ambientModule: IBinder? = null
@@ -86,7 +100,7 @@ class FytVehicleSource(
                 if (running && epoch == generation && module != null) {
                     raw(updateCode, ints)
                     trace("Feedback $updateCode: ${ints?.joinToString() ?: "no value"}")
-                    state = feedback.apply(state, updateCode, ints)
+                    decode(updateCode, ints)
                     received(updateCode)
                 }
             }
@@ -149,7 +163,7 @@ class FytVehicleSource(
                                         if (running && epoch == generation && module === can) {
                                             raw(code, initial)
                                             trace("Initial $code: ${initial?.joinToString() ?: "no value"}")
-                                            state = feedback.apply(state, code, initial)
+                                            decode(code, initial)
                                             received(code)
                                         }
                                     }
@@ -177,13 +191,15 @@ class FytVehicleSource(
         if (running) return
         running = true
         sources.add(this)
-        state = VehicleState()
+        loadSettings(); FytCallbackSettings.observe(settingsChanged)
+        state = VehicleState(); rawZones.clear()
         changed(state)
         bind()
     }
     override fun stop() {
         cancelAirflow()
         sources.remove(this)
+        FytCallbackSettings.unobserve(settingsChanged)
         running = false
         generation++
         fanSelection.cancel()
@@ -294,7 +310,7 @@ class FytVehicleSource(
         cancelAirflow()
         fanSelection.cancel(); main.removeCallbacks(fanTimeout)
         release()
-        state = VehicleState()
+        state = VehicleState(); rawZones.clear()
         changed(state)
         status(message)
         main.removeCallbacks(reconnect)

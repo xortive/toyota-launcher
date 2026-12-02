@@ -9,7 +9,7 @@ class ProjectionProtocolTest {
     @Test fun viewportUsesBothPixelPairsAndRoundedPhysicalAspectRatio() {
         assertEquals(0xda02,ProjectionProtocol.transaction(218))
         assertEquals(0xd702,ProjectionProtocol.transaction(215))
-        assertArrayEquals(intArrayOf(0,0,1280,632,1280,632,221,109,0,1399222387,25),ProjectionViewport().arguments())
+        assertArrayEquals(intArrayOf(0,0,1280,632,1280,632,221,109,0,1399222387,60),ProjectionViewport().arguments())
         assertThrows(IllegalArgumentException::class.java) { ProjectionViewport(height=545) }
     }
     @Test fun readsLittleEndianPacketsAcrossPartialReads() {

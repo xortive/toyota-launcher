@@ -1,7 +1,6 @@
 package dev.crown.headunit
 
 import android.app.Activity
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Paint
 import android.os.*
@@ -14,6 +13,9 @@ import dev.crown.headunit.ui.*
 import dev.crown.headunit.media.*
 import java.util.ArrayDeque
 import dev.crown.headunit.navigation.*
+import dev.crown.headunit.projection.HotspotPolicy
+import dev.crown.headunit.projection.ProjectionSettings
+import dev.crown.headunit.projection.WifiRegions
 
 class MainActivity : Activity() {
     private val navigation=NavigationPath()
@@ -21,28 +23,29 @@ class MainActivity : Activity() {
     private var actionView:ActionScreenView?=null
     private lateinit var fonts: CrownFonts
     private lateinit var source: VehicleSource
-    private val feedback=FytFeedback()
     private var state=VehicleState.demo()
     private var page=Page.HOME
     private var live=false
     private var resumed=false
     private var connectionStatus="Demo · no vehicle connection"
     private val rawLog=ArrayDeque<String>()
-    private val rawValues=mutableMapOf<Int,IntArray?>()
     private var statusLabel: CrownLabel?=null
     private var diagnosticLabel: CrownLabel?=null
     private var renderers=mutableListOf<(VehicleState)->Unit>()
     private lateinit var surface: CrownSurface
-    private var refreshHomePhone:(()->Unit)?=null
+    private var refreshHome:(()->Unit)?=null
     private var mediaPages:MediaPages?=null
     private var headunitPages:HeadunitPages?=null
     private val main=Handler(Looper.getMainLooper())
-    private val refreshPhone=object:Runnable {
+    private val homeTimer=object:Runnable {
         override fun run() {
-            refreshHomePhone?.invoke()
+            val refresh=refreshHome ?: return
+            refresh()
             if(resumed) main.postDelayed(this,1000)
         }
     }
+    private val iconLoader=java.util.concurrent.Executors.newSingleThreadExecutor()
+    @Volatile private var pageGeneration=0
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         fonts=CrownFonts(this)
@@ -67,14 +70,13 @@ class MainActivity : Activity() {
         super.onResume(); ClimateOsdService.setAppVisible(true); resumed=true; source.start()
         if(Settings.canDrawOverlays(this)) ClimateOsdService.start(this)
         if(!EmulatorPreview.enabled && dev.crown.headunit.projection.ProjectionService.stockDisabled(this)) dev.crown.headunit.projection.ProjectionService.start(this)
-        main.removeCallbacks(refreshPhone); main.post(refreshPhone)
+        main.removeCallbacks(homeTimer); main.post(homeTimer)
         if(page==Page.LAUNCHER_SETTINGS || page==Page.CONNECTIVITY) show(page)
         mediaPages?.attach(); headunitPages?.attach()
 
     }
     override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray) {
         super.onRequestPermissionsResult(requestCode,permissions,grantResults)
-        if(requestCode==41) mediaPages?.carPlayPermissionResult(grantResults.firstOrNull()==android.content.pm.PackageManager.PERMISSION_GRANTED)
         if(requestCode==43) mediaPages?.carPlayPermissionResult(grantResults.firstOrNull()==android.content.pm.PackageManager.PERMISSION_GRANTED,bluetooth=true)
         if(requestCode==44) mediaPages?.carPlayPermissionResult(grantResults.firstOrNull()==android.content.pm.PackageManager.PERMISSION_GRANTED,gps=true)
         if(requestCode==42) mediaPages?.carPlayPermissionResult(grantResults.firstOrNull()==android.content.pm.PackageManager.PERMISSION_GRANTED,microphone=true)
@@ -85,8 +87,8 @@ class MainActivity : Activity() {
         val target=if(intent.getBooleanExtra("returnHome",false))Page.HOME else if(intent.getBooleanExtra("openProjection",false))Page.PROJECTION else previewPage(intent) ?: if(intent.getBooleanExtra("projection",false)) Page.PHONE_LINK else Page.HOME
         actionTrail.clear(); navigation.reset(target); show(target)
     }
-    override fun onPause() { ClimateOsdService.setAppVisible(false); resumed=false; headunitPages?.close(); mediaPages?.close(); main.removeCallbacks(refreshPhone); source.stop(); super.onPause() }
-    override fun onDestroy() { headunitPages?.close(); mediaPages?.close(); (source as? FytVehicleSource)?.close(); super.onDestroy() }
+    override fun onPause() { ClimateOsdService.setAppVisible(false); resumed=false; headunitPages?.close(); mediaPages?.close(); main.removeCallbacks(homeTimer); source.stop(); super.onPause() }
+    override fun onDestroy() { headunitPages?.close(); mediaPages?.close(); (source as? FytVehicleSource)?.close(); iconLoader.shutdownNow(); super.onDestroy() }
     override fun onSaveInstanceState(outState: Bundle) { saveActionDraft(); outState.putParcelableArrayList("action-path",ArrayList(actionTrail.map { it.bundle() })); outState.putString("page",page.name); outState.putStringArrayList("navigation-path",ArrayList(navigation.snapshot.map { it.name })); super.onSaveInstanceState(outState) }
     @Deprecated("Legacy back dispatch remains compatible with CC3L Android builds")
     override fun onBackPressed() { navigateBack() }
@@ -212,6 +214,7 @@ class MainActivity : Activity() {
                 toast("Audio defaults requested")
             }
             "preview-scenario"->if(EmulatorPreview.enabled) media.previewScenario(EmulatorMedia.Scenario.entries[index])
+            "wifi-region"->ProjectionSettings.setWifiRegion(this,WifiRegions.all.getOrNull(index) ?: return "Select a region")
             else->return "This setting is no longer available"
         }
         finishAction(); return null
@@ -221,13 +224,12 @@ class MainActivity : Activity() {
     private fun act(action: VehicleAction) { source.act(action) }
     private fun useLive(enabled: Boolean) {
         source.stop(); (source as? FytVehicleSource)?.close()
-        live=enabled; rawLog.clear(); rawValues.clear()
+        live=enabled; rawLog.clear()
         state=if(enabled) VehicleState() else VehicleState.demo()
         connectionStatus=if(enabled) "Connecting to FYT" else "Demo · no vehicle connection"
-        source=if(enabled) FytVehicleSource(applicationContext,feedback,{update(it)},{ message ->
+        source=if(enabled) FytVehicleSource(applicationContext,{update(it)},{ message ->
             connectionStatus=message; updateDiagnostics()
         },{ code, values ->
-            rawValues[code]=values?.clone()
             rawLog.addFirst("$code: ${values?.joinToString() ?: "no value"}")
             while(rawLog.size>40) rawLog.removeLast()
             updateDiagnostics()
@@ -256,7 +258,7 @@ class MainActivity : Activity() {
         navigation.open(next,tab)
         android.util.Log.i("CrownNavigation","Show $next")
         headunitPages?.close(); mediaPages?.close(); mediaPages=null; headunitPages=null
-        page=next; renderers=mutableListOf(); diagnosticLabel=null; statusLabel=null; refreshHomePhone=null
+        page=next; pageGeneration++; renderers=mutableListOf(); diagnosticLabel=null; statusLabel=null; refreshHome=null
         surface=CrownSurface(this,hasHeader=page!=Page.HOME)
         if(page!=Page.PROJECTION && page!=Page.HOME) header(when(page) { Page.HOME -> title("Crown","クラウン"); Page.CLIMATE -> title("Climate","エアコン"); Page.APPS -> title("Apps","アプリ"); Page.HEADUNIT_AUDIO -> title("Audio","オーディオ"); Page.EQUALIZER -> title("Audio","オーディオ"); Page.SOUND_FIELD -> title("Audio","オーディオ"); Page.SOURCE_LEVELS -> title("Source levels","音量バランス"); Page.SUBWOOFER -> title("Audio","オーディオ"); Page.DSP_SETTINGS -> title("DSP controls","DSP設定"); Page.DISPLAY_SETTINGS -> title("Display","ディスプレイ"); Page.CONNECTIVITY -> title("Connectivity","接続"); Page.SETTINGS -> title("Settings","設定"); Page.LAUNCHER_SETTINGS -> title("Launcher settings","ランチャー設定"); Page.VEHICLE_SETTINGS -> title("Audio","オーディオ"); Page.DIAGNOSTICS -> title("Diagnostics","診断"); Page.INTERACTION -> actionTrail.last().title.uppercase(java.util.Locale.ROOT); Page.RADIO -> title("Radio","ラジオ"); Page.RADIO_SETTINGS -> title("Radio settings","ラジオ設定"); Page.PHONE_LINK -> title("Link Phone","スマートフォン"); Page.BT_SETTINGS -> title("Phone settings","電話設定"); Page.BT_MUSIC -> title("Bluetooth audio","Bluetoothオーディオ"); Page.NOW_PLAYING -> if(MediaRepository.get(this).phoneLabel()=="Android Auto") "Android Auto Now Playing" else "CarPlay Now Playing"; Page.BT_DEVICES -> title("Select phone","電話機選択"); Page.BT_PHONE -> title("Telephone","電話"); Page.BT_CONTACTS -> title("Phone book","電話帳"); Page.BT_RECENTS -> title("Call log","履歴"); else -> "" })
         if(page in listOf(Page.EQUALIZER,Page.SOUND_FIELD,Page.VEHICLE_SETTINGS,Page.SUBWOOFER))
@@ -290,6 +292,7 @@ class MainActivity : Activity() {
         if(page==Page.DIAGNOSTICS) statusLabel=label(connectionStatus,66,668,1148,30,18f)
         setContentView(surface)
         renderers.forEach { it(state) }; updateDiagnostics()
+        main.removeCallbacks(homeTimer); if(resumed && refreshHome!=null) main.postDelayed(homeTimer,1000)
     }
     private fun header(title: String) {
         if(page!=Page.HOME) button("",24,9,80,72,R.drawable.climate_back,flat=true,description="Back") { navigateBack() }
@@ -319,7 +322,9 @@ class MainActivity : Activity() {
             setTextColor(CrownPalette.cream); gravity=android.view.Gravity.CENTER; includeFontPadding=false
         }
         surface.place(clock,430,86,420,136)
-        label(java.text.SimpleDateFormat("EEE d MMM yy",java.util.Locale.ENGLISH).format(java.util.Date()).uppercase(java.util.Locale.ROOT),430,210,420,44,28.8f,align=Paint.Align.CENTER).apply { dropShadow=true }
+        val dateFormat=java.text.SimpleDateFormat("EEE d MMM yy",java.util.Locale.ENGLISH)
+        fun today():String { dateFormat.timeZone=java.util.TimeZone.getDefault(); return dateFormat.format(java.util.Date()).uppercase(java.util.Locale.ROOT) }
+        val date=label(today(),430,210,420,44,28.8f,align=Paint.Align.CENTER).apply { dropShadow=true }
         fun tile(name:String,column:Int,row:Int,click:()->Unit)=button(name,164+331*column,297+204*row,281,154,click=click)
         val noPhone=button("Link Phone",164,297,612,154) { show(Page.PHONE_LINK) }
         val linkedPhone=tile("BT AUDIO",0,0) {
@@ -337,7 +342,8 @@ class MainActivity : Activity() {
             if(MediaRepository.get(this).select(AudioSource.RADIO)) show(Page.RADIO) else toast("Finish the call before changing audio source")
         }
         tile("Settings",2,1) { show(Page.SETTINGS) }
-        refreshHomePhone={
+        refreshHome={
+            val day=today(); if(date.value!=day) date.value=day
             val media=MediaRepository.get(this)
             val connected=media.projectionConnected || media.bluetooth.linked || media.bluetooth.musicConnected
             noPhone.visibility=if(connected)View.GONE else View.VISIBLE
@@ -346,20 +352,21 @@ class MainActivity : Activity() {
             linkedPhone.displayLabel=if(media.projectionConnected)media.phoneLabel() else "BT AUDIO"
             linkedPhone.contentDescription=if(media.projectionConnected) "Open ${media.phoneLabel()} Now Playing" else "Open Bluetooth audio"
         }
-        refreshHomePhone?.invoke()
+        refreshHome?.invoke()
     }
     private fun appDrawer() {
         val entries=packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0)
             .filter { it.activityInfo.packageName!=packageName && it.activityInfo.packageName!="com.syu.carlink" }
             .distinctBy { android.content.ComponentName(it.activityInfo.packageName,it.activityInfo.name) }
-            .sortedBy { it.loadLabel(packageManager).toString().lowercase(java.util.Locale.getDefault()) }
+            .map { val title=it.loadLabel(packageManager).toString(); Triple(it,title,title.lowercase(java.util.Locale.getDefault())) }
+            .sortedBy { it.third }
+        val generation=pageGeneration
         val scroll=android.widget.ScrollView(this).apply {
             isFillViewport=true; clipChildren=true; clipToPadding=true; CrownControlStyle.scroll(this)
             setPadding(0,8,8,8)
         }
         val grid=android.widget.GridLayout(this).apply { columnCount=6 }
-        entries.forEach { entry ->
-            val title=entry.loadLabel(packageManager).toString()
+        entries.forEach { (entry,title) ->
             val tile=android.widget.LinearLayout(this).apply {
                 orientation=android.widget.LinearLayout.VERTICAL
                 gravity=android.view.Gravity.CENTER
@@ -367,15 +374,20 @@ class MainActivity : Activity() {
                 isClickable=true; isFocusable=true; contentDescription="Open $title"
                 background=CrownControlStyle.row()
             }
-            tile.addView(android.widget.ImageView(this).apply {
-                setImageDrawable(entry.loadIcon(packageManager))
+            val icon=android.widget.ImageView(this).apply {
                 scaleType=android.widget.ImageView.ScaleType.FIT_CENTER
                 importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            },android.widget.LinearLayout.LayoutParams(64,64))
+            }
+            tile.addView(icon,android.widget.LinearLayout.LayoutParams(64,64))
+            iconLoader.execute {
+                if(generation!=pageGeneration) return@execute
+                val drawable=entry.loadIcon(packageManager)
+                main.post { if(generation==pageGeneration && !isDestroyed) icon.setImageDrawable(drawable) }
+            }
             tile.addView(android.widget.TextView(this).apply {
                 text=title; typeface=fonts.light; setTextColor(CrownPalette.cream)
                 setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,20f)
-                gravity=android.view.Gravity.CENTER; maxLines=2
+                gravity=android.view.Gravity.CENTER; maxLines=2; includeFontPadding=false
                 ellipsize=android.text.TextUtils.TruncateAt.END
                 importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
             },android.widget.LinearLayout.LayoutParams(-1,64))
@@ -388,8 +400,9 @@ class MainActivity : Activity() {
                     .setComponent(android.content.ComponentName(info.packageName,info.name))) }
                     .onFailure { toast("Unable to open $title") }
             }
+            // Six columns of 168+16 px fill the 1104 px left inside the 1148 px viewport after its scrollbar rail.
             grid.addView(tile,android.widget.GridLayout.LayoutParams().apply {
-                width=174; height=168; setMargins(8,8,8,8)
+                width=168; height=168; setMargins(8,8,8,8)
             })
         }
         scroll.addView(grid)
@@ -502,6 +515,17 @@ class MainActivity : Activity() {
             temperatureUnits.addView(choice,android.widget.LinearLayout.LayoutParams(188,72).apply { leftMargin=12 })
             choice.setOnClickListener { TemperatureDisplay.setUnit(this,unit); show(Page.LAUNCHER_SETTINGS) }
         }
+        val frameRate=SettingsRow(this,fonts,"CarPlay frame rate","Applies from the next phone connection"); rows.addView(frameRate)
+        ProjectionSettings.FRAME_RATES.forEach { fps ->
+            val choice=CrownButton(this,fonts,180,64,"$fps fps").apply { textSizeOverride=37.8f; selectedState=ProjectionSettings.frameRate(this@MainActivity)==fps }
+            frameRate.addView(choice,android.widget.LinearLayout.LayoutParams(188,72).apply { leftMargin=12 })
+            choice.setOnClickListener { ProjectionSettings.setFrameRate(this,fps); show(Page.LAUNCHER_SETTINGS) }
+        }
+        val region=ProjectionSettings.wifiRegion(this)
+        navigation("Wi-Fi region","${region.name} · channel ${HotspotPolicy.radio(region,ProjectionSettings.factoryChannel()).channel}") {
+            openAction(ActionScreen("wifi-region","Wi-Fi region","Phone projection uses this country's 5 GHz channels from the next connection.",
+                options=WifiRegions.all.map { it.name },selected=WifiRegions.all.indexOf(region)))
+        }
         if(overlayAllowed) {
             toggle("Volume popup","Show volume controls over apps and phone projection",
                 { dev.crown.headunit.headunit.VolumeOverlay.enabled(this) },{ dev.crown.headunit.headunit.VolumeOverlay.setEnabled(this,it) })
@@ -535,13 +559,15 @@ class MainActivity : Activity() {
     private fun diagnostics() {
         button(if(live) "USE DEMO" else "CONNECT FYT",66,120,260,76) { useLive(!live) }
         button("COPY REPORT",346,120,260,76) { copyReport() }
-        button(if(feedback.unit==TemperatureUnit.CELSIUS) "CALLBACK °C" else "CALLBACK °F",626,120,260,76) {
-            feedback.unit=if(feedback.unit==TemperatureUnit.CELSIUS) TemperatureUnit.FAHRENHEIT else TemperatureUnit.CELSIUS
-            reinterpret(); show(Page.DIAGNOSTICS)
+        val unit=FytCallbackSettings.unit(this)
+        button(if(unit==TemperatureUnit.CELSIUS) "CALLBACK °C" else "CALLBACK °F",626,120,260,76) {
+            FytCallbackSettings.setUnit(this,if(unit==TemperatureUnit.CELSIUS) TemperatureUnit.FAHRENHEIT else TemperatureUnit.CELSIUS)
+            show(Page.DIAGNOSTICS)
         }
+        val reverse=FytCallbackSettings.reverseSides(this)
         button("SWAP SIDES",906,120,260,76,indicator=true) {
-            feedback.reverseSides=!feedback.reverseSides; reinterpret(); show(Page.DIAGNOSTICS)
-        }.selectedState=feedback.reverseSides
+            FytCallbackSettings.setReverseSides(this,!reverse); show(Page.DIAGNOSTICS)
+        }.selectedState=reverse
         label("${Build.MANUFACTURER} ${Build.MODEL} · API ${Build.VERSION.SDK_INT} · ${resources.displayMetrics.widthPixels}×${resources.displayMetrics.heightPixels}",66,220,1148,40,24f)
         val packages=listOf("com.syu.ms","com.syu.canbus","com.syu.carlink")
         packages.forEachIndexed { i,pkg -> label(packageInfo(pkg),66,272+i*40,1148,36,20f) }
@@ -570,11 +596,6 @@ class MainActivity : Activity() {
             else { ClimateOsdService.setPhoneEnabled(this,!ClimateOsdService.phoneEnabled(this)); show(Page.DIAGNOSTICS) }
         }.selectedState=ClimateOsdService.phoneEnabled(this)
     }
-    private fun reinterpret() {
-        var next=VehicleState()
-        for ((code,values) in rawValues) next=feedback.apply(next,code,values)
-        if(live) update(next)
-    }
     private fun updateDiagnostics() {
         statusLabel?.value=connectionStatus
         diagnosticLabel?.value="Profile ${state.profileId ?: "—"} · ${rawLog.firstOrNull() ?: "No vehicle callback received"}"
@@ -591,7 +612,7 @@ class MainActivity : Activity() {
             appendLine("${Build.MANUFACTURER} ${Build.MODEL} · API ${Build.VERSION.SDK_INT} · build ${Build.DISPLAY}")
             appendLine("Panel ${resources.displayMetrics.widthPixels}x${resources.displayMetrics.heightPixels}")
             for(p in listOf("com.syu.ms","com.syu.canbus","com.syu.carlink","com.syu.settings")) appendLine(packageInfo(p))
-            appendLine("Profile ${state.profileId}; callback unit ${feedback.unit}; swap ${feedback.reverseSides}")
+            appendLine("Profile ${state.profileId}; callback unit ${FytCallbackSettings.unit(this@MainActivity)}; swap ${FytCallbackSettings.reverseSides(this@MainActivity)}")
             appendLine("State: $state")
             val sound=dev.crown.headunit.headunit.HeadunitRepository.get(this@MainActivity).sound
             appendLine("Headunit sound: $sound")
@@ -603,11 +624,6 @@ class MainActivity : Activity() {
         }
         (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Crown diagnostics",report))
         toast("Report copied")
-    }
-    private fun openPackage(name: String) {
-        val intent=packageManager.getLaunchIntentForPackage(name)
-        if(intent==null) { toast("$name is not installed or has no launcher activity"); return }
-        try { startActivity(intent) } catch (_: ActivityNotFoundException) { toast("Unable to open $name") } catch (_: SecurityException) { toast("Head unit denied access to $name") }
     }
     private fun toast(message: String) { Toast.makeText(this,message,Toast.LENGTH_LONG).show() }
     private fun button(text: String,x: Int,y: Int,w: Int,h: Int,icon: Int?=null,indicator: Boolean=false,flat: Boolean=false,hardware: Boolean=false,description: String=text,click: ()->Unit): CrownButton {

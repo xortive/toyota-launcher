@@ -6,7 +6,6 @@ import android.os.PersistableBundle
 
 /** Recovered native notification framing. No calls back into native code on its Binder thread. */
 class ProjectionListener(private val event:(Int,String)->Unit,
-                         private val bluetoothData:(PersistableBundle)->Unit = {},
                          private val typed:(NativeProjectionNotification)->Unit = {}):Binder() {
     init { attachInterface(null,ProjectionProtocol.LISTENER_DESCRIPTOR) }
     override fun onTransact(code:Int,data:Parcel,reply:Parcel?,flags:Int):Boolean {
@@ -32,7 +31,6 @@ class ProjectionListener(private val event:(Int,String)->Unit,
             }
             110 -> if(data.readInt()!=0) {
                 val bundle=PersistableBundle.CREATOR.createFromParcel(data)
-                bluetoothData(bundle)
                 bundle.getString("_btcmd")?.let { typed(NativeProjectionNotifications.bluetoothCommand(it)) }
                 NativeProjectionNotifications.bundle(NativeProjectionNotifications.keys.filter(bundle::containsKey).associateWith { bundle.getInt(it) }).forEach(typed)
                 listOf("\$CarPlay.AudioState","\$CarPlay.ConnectState","\$CarPlay.WifiApCtl","\$CarPlay.PhoneCpState").filter(bundle::containsKey)

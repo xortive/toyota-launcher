@@ -4,9 +4,12 @@ import android.app.Activity
 import android.content.Intent
 import android.graphics.Canvas
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
@@ -20,8 +23,27 @@ class HeadunitPages(private val activity:Activity,private val surface:CrownSurfa
     private val updates=mutableListOf<()->Unit>()
     private val observer:()->Unit={ updates.toList().forEach { it() } }
     private var attached=false
-    fun attach() { if(!attached) { attached=true; hardware.observe(observer) } }
-    fun close() { attached=false; hardware.unobserve(observer) }
+    private val main=Handler(Looper.getMainLooper())
+    private var refreshNetwork:(()->Unit)?=null
+    private var networkCallback:ConnectivityManager.NetworkCallback?=null
+    fun attach() {
+        if(attached) return
+        attached=true; hardware.observe(observer)
+        refreshNetwork?.let { refresh ->
+            refresh()
+            networkCallback=object:ConnectivityManager.NetworkCallback() {
+                private fun changed() { main.post { if(attached) refresh() } }
+                override fun onAvailable(network:Network) { changed() }
+                override fun onCapabilitiesChanged(network:Network,capabilities:NetworkCapabilities) { changed() }
+                override fun onLost(network:Network) { changed() }
+            }.also { activity.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(it) }
+        }
+    }
+    fun close() {
+        attached=false; hardware.unobserve(observer)
+        networkCallback?.let { runCatching { activity.getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) } }
+        networkCallback=null
+    }
     private fun rows():LinearLayout {
         val rows=LinearLayout(activity).apply { orientation=LinearLayout.VERTICAL }
         val scroll=ScrollView(activity).apply { clipChildren=true; clipToPadding=true; addView(rows); CrownControlStyle.scroll(this) }
@@ -262,7 +284,7 @@ class HeadunitPages(private val activity:Activity,private val surface:CrownSurfa
         val manager=activity.getSystemService(ConnectivityManager::class.java)
         val wifi=activity.applicationContext.getSystemService(WifiManager::class.java)
         val network=row(rows,"Network","")
-        updates.add {
+        refreshNetwork={
             val capability=manager.getNetworkCapabilities(manager.activeNetwork)
             val transport=when { capability?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)==true->"Wi-Fi";capability?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)==true->"Mobile data";capability?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)==true->"Ethernet";else->"Disconnected" }
             val internet=if(capability?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)==true) "Internet available" else "No verified internet connection"

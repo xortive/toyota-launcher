@@ -115,7 +115,7 @@ class NativeProjectionClient private constructor(private val binder:IBinder):Aut
     }
 }
 
-data class ProjectionViewport(val width:Int=1280,val height:Int=632,val fps:Int=25) {
+data class ProjectionViewport(val width:Int=1280,val height:Int=632,val fps:Int=60) {
     init { require(width>0 && height>0 && width%8==0 && height%8==0 && fps in 1..60) }
     fun arguments()=intArrayOf(0,0,width,height,width,height,221,(221.0*height/width+0.5).toInt(),0,1399222387,fps)
 }

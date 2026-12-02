@@ -1,6 +1,6 @@
 # Toyota Launcher Android APK
 
-Native Kotlin/View implementation of the 1280×720 Toyota Launcher, with vehicle amplifier settings, diagnostics, HOME/launcher entry points, and FYT Binder integration. No WebView is used. Fonts and VectorDrawables come from the shared assets. Android 8.0/API 26 or later is required; confirm the CC3L's actual API level on-device.
+Native Kotlin/View implementation of the 1280×720 Toyota Launcher, with vehicle amplifier settings, diagnostics, HOME/launcher entry points, and FYT Binder integration. No WebView is used. Fonts and VectorDrawables come from the shared assets. Android 8.0/API 26 or later is required; the CC3L runs Android 10 (API 29).
 
 ## Build
 
@@ -15,19 +15,19 @@ cd android
 ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 ```
 
-APK: `app/build/outputs/apk/debug/app-debug.apk`. The debug APK uses the local Android debug certificate, not a Teyes platform certificate. Installation neither replaces stock apps nor automatically selects this app as default HOME.
+APK: `app/build/outputs/apk/debug/app-debug.apk`, signed with the local Android debug certificate. Use it on the emulator. The CC3L runs a platform-signed copy produced by `scripts/sign-cc3l-apk.py`; see [projection provisioning](#projection-receiver-integration). Installation neither replaces stock apps nor automatically selects this app as default HOME.
 
 ```sh
-adb install -r app/build/outputs/apk/debug/app-debug.apk
-adb shell am start -n dev.crown.headunit/.MainActivity
+adb -s emulator-5554 install -r app/build/outputs/apk/debug/app-debug.apk
+adb -s emulator-5554 shell am start -n dev.crown.headunit/.MainActivity
 ```
 
 ## Screens
 
 - Climate: passenger-left/driver-right temperature controls, DUAL, A / C, four airflow buttons, five fan buttons (LO, square, M, square, HI), independent FRONT/REAR feedback. Unknown values show an em dash; LO and HI are distinct temperature endpoints.
 - Vehicle settings: original-car amplifier volume, fade, balance, bass, treble, mid and discrete ASL. HVAC buttons are removed from this page. Amplifier volume bytes span 0–127; minus increases attenuation and plus decreases it. The user-selected quiet-side stop blocks minus at 40 or above; plus remains available at 40 and sends 39, and at 127 sends 126. Other amplifier controls retain their existing ranges. Android audio volume is separate. Invalid amplifier feedback (including 255) disables relative adjustment and preserves last valid feedback separately; it cannot produce 254/255 writes. The amplifier volume is shown as a bar.
-- The Home screen centers outside temperature, clock, and date in its top third. Two rows of three buttons below provide linked device, Link Phone, Climate; Apps, Radio, Settings. When disconnected, one wide Link Phone button replaces the two device buttons. The linked device tile says BT AUDIO, CARPLAY, or ANDROID AUTO.  Apps is a scrollable grid of installed app icons and labels, with permanent climate controls. Phone is available from the header. Settings contains vehicle audio, stock vehicle/headunit settings, Android settings, popup setup, and default launcher selection.
-- Diagnostics: installed versions, SDK, model, panel dimensions, observed profile ID, latest raw callback, clipboard report, C/F callback interpretation and local temperature side reversal. Open Diagnostics from Settings or hold a page heading. Save log snapshot preserves the current rolling projection logs while recording continues. Demo data remains available for UI verification; the app defaults to the real FYT connection.
+- The Home screen centers outside temperature, clock, and date in its top third. Two rows of three buttons below provide linked device, Link Phone, Climate; Apps, Radio, Settings. When disconnected, one wide Link Phone button replaces the two device buttons. The linked device tile says BT AUDIO, CARPLAY, or ANDROID AUTO.  Apps is a scrollable grid of installed app icons and labels, with permanent climate controls. Phone is available from the header. Settings contains Audio, Display, Connectivity, Launcher settings and Android settings; Launcher settings holds popup setup, projection choices and default launcher selection.
+- Diagnostics: installed versions, SDK, model, panel dimensions, observed profile ID, latest raw callback, clipboard report, C/F callback interpretation and local temperature side reversal. Open Diagnostics from Launcher settings or hold a page heading. Save log snapshot preserves the current rolling projection logs while recording continues. Demo data remains available for UI verification; the app defaults to the real FYT connection.
 
 Colors, coarse inset stripes, solid top bar, Noto Sans JP Light labels, bold yellow-gradient heading, fixed-width digits, cream borders, selected green faces and crisp shadows are defined by the native control views. Native controls support focus and accessibility labels and scale uniformly with letterboxing.
 
@@ -42,22 +42,22 @@ Commands follow explicit taps; selection follows returned vehicle feedback. Pres
 - Five fan buttons target decoder levels 1, 2, 3, 4 and 7 using keys 9/10 and wait for each confirmed callback 21 change. Duplicate feedback does not advance the sequence. The live Crown transition 4↔7 is accepted; other unexpected changes, service loss or a 2s per-step timeout stop it. No absolute fan setter is invented.
 - Alphard profiles 4063687, 4129223, 4719047: direct airflow uses command 33 keys 26–29. IS300 keys are not reused through that driver. The user confirmed the Crown box accepts these direct modes with the head unit configured for Alphard.
 - IS300 airflow selection uses confirmed MODE key 36, cycling Face → Face/Feet → Feet → Feet/Windshield → Face. Each step waits for settled outlet feedback; duplicate feedback never triggers another press. The app and popup immediately highlight the requested mode and hide intermediate cycling. Missing feedback, unexpected transitions, disconnects, or profile changes stop the sequence and restore reported state. The unsuccessful direct-mode packets are no longer used by IS300 selectors. See `docs/lz-airflow.md` for the investigation and capture results.
-- The installed stock IS renderer converts callback temperature indices 1–30 with `(raw + 35) / 2` °C; raw 5 is 20.0°C. Fahrenheit follows the stock integer formula `(raw * 9 + 635) / 10`. The service converts raw endpoint bytes into LO/HI sentinels. An ambient temperature callback is not yet established, so the live ambient readout stays unknown.
+- The installed stock IS renderer converts callback temperature indices 1–30 with `(raw + 35) / 2` °C; raw 5 is 20.0°C. Fahrenheit follows the stock integer formula `(raw * 9 + 635) / 10`. The service converts raw endpoint bytes into LO/HI sentinels. Outside temperature comes from system module 0 field 40 (`FytVehicleSource`), separate from CAN module 7.
 - FRONT callback 15 is independent of windshield airflow callback 18; the physical FRONT control is preserved.
 
-ToolkitService access is verified on the live CC3L. Full command coverage still requires vehicle testing. The APK does not obtain platform privileges or modify firmware.
+ToolkitService access is verified on the live CC3L. Full command coverage still requires vehicle testing. Vehicle integration uses the ordinary Toolkit Binder API and does not modify firmware; the platform signature on the car install is needed only for the projection hotspot.
 
 ## Projection
 
 Phone projection runs inside Toyota Launcher with persistent climate controls. CarPlay uses the installed native `CarplayServer`; wired and wireless Android Auto load the installed CarLink Java/JNI receiver into our process. The OEM Java frontend remains disabled through the existing one-time setup. See [Android Auto integration](docs/android-auto.md) for its tested scope and phone validation steps.
 
-The handoff is preserved at `docs/teyes-cc3l-handoff.md`. Semantic state and command planning live in `app/src/main/java/dev/crown/headunit/model`.
+The original technical handover is preserved at [docs/history/teyes-cc3l-handoff.md](../docs/history/teyes-cc3l-handoff.md); its product scope predates radio, music and phone pages. Semantic state and command planning live in `app/src/main/java/dev/crown/headunit/model`.
 
 ## Validation
 
 Gradle tests cover amplifier 255, profile-specific mappings, press/release payloads, temperature conversion/endpoints, side reversal, FRONT independence, fan range and feedback-driven fan selection. Emulator checks validate native layout/navigation, not actual CAN or receiver behavior.
 
-Verified locally on 7 October 2026: debug APK assembly, lint with no errors, and 13 unit tests passed. Installed and launched on a 1280×720/API 30 ARM64 emulator. Native accessibility hierarchy exposed all seven fan controls; fan level 7 and independent passenger +0.5 adjustment were exercised. Climate/settings/menu/diagnostics navigation and missing-FYT-service handling were checked without runtime crashes. Screenshots in `docs/previews` are emulator captures (demo feedback), not physical CC3L captures. Remaining lint warnings concern the deliberately fixed landscape headunit layout, backup configuration and reusable high-detail vectors.
+Verified locally on 7 October 2026: debug APK assembly, lint with no errors, and the unit tests of that date passed. Installed and launched on a 1280×720/API 30 ARM64 emulator. Native accessibility hierarchy exposed all seven fan controls; fan level 7 and independent passenger +0.5 adjustment were exercised. Climate/settings/menu/diagnostics navigation and missing-FYT-service handling were checked without runtime crashes. Remaining lint warnings concern the deliberately fixed landscape headunit layout, backup configuration and reusable high-detail vectors. The current suite has 452 JVM tests; see `HANDOFF.md` for the latest verification baseline.
 
 Live CC3L verification on 7 October 2026: ADB connected, API 29 and 1280×720 confirmed, app installed and FYT callbacks received under IS300 profile 3146167. Installed com.syu.ms version 25.1107 (2125110709), CANBUS version 1.0 (2125110717). Fan-up changed 4→7 and fan-down restored 7→4; AUTO was subsequently restored. Installed stock `Air_0439_Luz_LexusIS` confirms the temperature-index conversion above, correcting the earlier handoff's tenths assumption. Debug builds log callback and command payloads under `CrownFyt` for ADB inspection.
 
@@ -67,7 +67,7 @@ Updated APK installed successfully on the live CC3L after Wi-Fi returned. Native
 
 `ClimateOsdService` keeps a foreground FYT listener while Crown is closed and starts at boot. Grant display-over-other-apps permission through Diagnostics or `adb shell appops set dev.crown.headunit SYSTEM_ALERT_WINDOW allow`. Diagnostics has separate climate and call popup switches.
 
-The native 1214×288 climate popup has passenger-left/driver-right temperature arrows, four airflow controls and five fan buttons. Controls share the main screen's command adapter; selections follow confirmed feedback. It stays hidden while Crown is foreground, ignores initial/reconnect snapshots and amplifier changes, and dismisses eight seconds after the last change or touch. The heading opens Crown. Climate and phone overlays stack instead of overlapping.
+The climate popup is the same collapsible climate strip used on the main screen: an 88px-tall row at 720p along the bottom of the display, which expands to 176px for airflow and fan controls. Controls share the main screen's command adapter; selections follow confirmed feedback. It stays hidden while Crown is foreground, ignores initial/reconnect snapshots and amplifier changes, and dismisses eight seconds after the last change or touch. The heading opens Crown. Climate and phone overlays stack instead of overlapping.
 
 Installed MS `i0.gt.N2` command 1009 calls `ft.B` / `ft.C`, stores popup preference 137 and emits callback 1001. Sending `[0]` disables the stock climate popup. The original setting is saved and restored when the custom popup is disabled. Callback 1001 confirmed 1→0 live; the user confirmed our popup works, and its temperature button commands and returned setpoints were observed. No DUDU property or CANBUS package disabling is used.
 
@@ -79,9 +79,9 @@ A stopped listener was restarted during testing. Android battery exemption was a
 
 ## Install and setup
 
-Install the APK and open Crown once. The first-run prompt opens Android’s display-over-other-apps permission screen. After granting permission and returning to Crown, the foreground listener starts and applies OEM climate/call popup suppression itself. No separate shell commands or modified FYT APKs are needed for popup suppression. Menu → Settings → Climate & call popups repeats setup; Diagnostics can disable either popup and restore its stock behavior. Boot startup is implemented, but FYT force-stop cleanup and ignition sleep/wake persistence still need live verification.
+Install the APK and open Crown once. Launcher settings lists the display-over-other-apps permission first and opens Android's permission screen; there is no first-run prompt. After granting permission and returning to Crown, the foreground listener starts and applies OEM climate/call popup suppression itself. No separate shell commands or modified FYT APKs are needed for popup suppression. Settings → Launcher settings repeats setup; Diagnostics can disable either popup and restore its stock behavior. Boot startup is implemented, but FYT force-stop cleanup and ignition sleep/wake persistence still need live verification.
 
-Menu → Settings → Default launcher requests Android’s Home role (with Home settings as fallback). The manifest already declares HOME/DEFAULT. Home links to the phone receiver, Climate, Radio, Apps, and Settings; Phone is in the header. Setup options are nested under Settings. Diagnostics is accessed by holding a page heading; protocol status, raw bytes and climate flag text are absent from ordinary pages.
+Settings → Launcher settings → Default launcher requests Android's Home role (with Home settings as fallback). The manifest already declares HOME/DEFAULT. Home links to the phone receiver, Climate, Radio, Apps, and Settings; Phone is in the header. Setup options are nested under Settings. Diagnostics opens from Launcher settings or by holding a page heading; protocol status, raw bytes and climate flag text are absent from ordinary pages.
 
 Wireless ADB is not enabled by this build. On this Android 10 headunit, an ordinary sideloaded APK has no standard API to start network adbd. An OEM privileged route, root, or an already-authorized ADB connection is needed; no working vendor enabling API has been recovered yet. Runtime climate and phone functionality does not depend on ADB.
 
@@ -89,13 +89,13 @@ Wireless ADB is not enabled by this build. On this Android 10 headunit, an ordin
 
 The native receiver is integrated in a foreground service, with a Home interface and permanent climate controls around wired CarPlay. See [projection integration evidence](docs/projection-integration.md) for live test results and remaining coverage.
 
-The current launcher supports wired CarPlay at 1280×632 with an 88px climate strip that expands to 176px after one-time ADB disabling of the OEM Java app. Automatic wireless CarPlay setup is implemented from the installed CarLink APK and awaits phone testing. Wired and wireless Android Auto are implemented; JNI startup, wireless discovery messages, the Wi-Fi endpoint, native TCP transport and H.264 rendering passed emulator checks. Phone video, Bluetooth negotiation, Wi-Fi association, touch, audio, microphone and calls still need headunit testing. See the integration evidence above for tested behavior and limitations.
+The current launcher supports wired and wireless CarPlay at 1280×632 with an 88px climate strip that expands to 176px after one-time ADB disabling of the OEM Java app. Wired CarPlay was tested on the headunit, and wireless CarPlay connected there after the October 11 Bluetooth identity replay fix; CarPlay audio stability and Now Playing text remain open. Wired and wireless Android Auto are implemented; JNI startup, wireless discovery messages, the Wi-Fi endpoint, native TCP transport and H.264 rendering passed emulator checks. Android Auto phone video, Bluetooth negotiation, Wi-Fi association, touch, audio, microphone and calls still need headunit testing. See the integration evidence above for tested behavior and limitations.
 
 One-time provisioning (APK installation is optional if already installed):
 
 ```sh
-python3 scripts/sign-cc3l-apk.py --serial 192.168.1.134:5555
-python3 scripts/setup-launcher.py --serial 192.168.1.134:5555 --apk android/app/build/outputs/apk/platform-debug/Crown-platform-debug.apk
+python3 scripts/sign-cc3l-apk.py --serial HEADUNIT
+python3 scripts/setup-launcher.py --serial HEADUNIT --apk android/app/build/outputs/apk/platform-debug/Crown-platform-debug.apk
 ```
 
 This selects Crown as Home, grants the overlay app-op, exempts it from Android idle cleanup, and disables the OEM Java Car Link package. It preserves that package's files and native engine. `--restore-stock` stops Crown, reenables Car Link, and restores the known CC3L factory launcher; climate/call popup preferences are separate and remain unchanged.
@@ -116,6 +116,8 @@ collapsible controls. Both use a solid background. Menu buttons use 37.8px text 
 
 Settings → Launcher settings → Title language selects English/Japanese page headings and the outside-temperature caption. The selection is saved; Japanese is the default. Control labels retain their existing language.
 
+Launcher settings also holds the phone projection choices. **CarPlay frame rate** selects 60 fps (default) or 30 fps. **Wi-Fi region** picks the country whose 5 GHz channels the projection hotspot uses (default United States); its row shows the region and the resulting channel. Both apply from the next phone connection. See [projection coordinator](docs/projection-coordinator.md) for the channel lists.
+
 Home has no top bar. Its outside-temperature readout sits above the clock/date; Home has no climate control panel. Ambient temperature appears only on Home and Climate. Launcher Settings uses language radio controls and independent climate/call popup switches, plus navigation to Android overlay and default Home configuration. The Settings hub only navigates.
 
 Launcher Settings lists overlay permission first and directs the user to Android settings. Climate and Bluetooth call popup switches are visible only when overlay permission is granted. The call popup is for Bluetooth calls, not CarPlay. Settings rows are 136px tall with a 12px title/subtitle gap and a clipped scroll viewport.
@@ -129,7 +131,7 @@ On this CC3L, module 1 forwards several controls to the OEM radio UI and does no
 
 Link Phone offers Bluetooth Audio and Phone Projection. USB detection and wireless Bluetooth discovery select CarPlay or Android Auto automatically. Bluetooth pages provide music controls/metadata, device discovery/pairing/forgetting, a dial pad and active-call controls, searchable contacts/recents with explicit sync, and nested Bluetooth settings. Contacts and history are cached in app-private storage per Bluetooth MAC and removed when the device is forgotten. The shared Bluetooth listener works without overlay permission; only the optional external call popup needs that permission.
 
-Phone modes are saved using Bluetooth MAC or USB serial. Android may ask for USB permission to read the serial. Explicitly confirm that the USB and Bluetooth connections are the same phone before associating them. Unidentified phones use a session choice. Choosing Bluetooth stops phone projection and blocks USB auto-start for that phone/session. Radio remains the selected source during phone reconnects. Calls temporarily block source/mode changes and restore the selected source afterward. Wireless CarPlay network/receiver handoff is implemented but not phone verified. Wired and wireless Android Auto are implemented with emulator receiver checks; phone video, Bluetooth/Wi-Fi association, touch, audio, microphone and calls still require a headunit test.
+Phone modes are saved using Bluetooth MAC or USB serial. Android may ask for USB permission to read the serial. Explicitly confirm that the USB and Bluetooth connections are the same phone before associating them. Unidentified phones use a session choice. Choosing Bluetooth stops phone projection and blocks USB auto-start for that phone/session. Radio remains selected during phone reconnects. Calls temporarily block source/mode changes and restore the selected source afterward. Wireless CarPlay network/receiver handoff has connected with an iPhone on the headunit. Wired and wireless Android Auto are implemented with emulator receiver checks; phone video, Bluetooth/Wi-Fi association, touch, audio, microphone and calls still require a headunit test.
 
 Validation: Android build, unit tests, and lint; live 720p layout checks, FYT Bluetooth name/PIN feedback, native region/range/RDS reads, FM direct tune at 101.70 MHz, 50 kHz tuning steps, FM/AM band changes, and saving/recalling a preset. Pairing/playback, contact sharing, calls, and CarPlay-to-Bluetooth handoff need a connected phone for end-to-end validation.
 
@@ -161,7 +163,7 @@ Phone settings → Contact sync offers Manual (default), When no contacts are sa
 
 The Bluetooth pages use the [S180 Crown telephone and phone-settings photos](https://minkara.carview.co.jp/userid/213842/car/1081757/1891574/note.aspx): the shared dark blue-green/cream/yellow palette, bordered controls, hard shadows, recessed number display, side menu and central keypad. Device registration uses explicit Connect/Disconnect/Delete actions. Bluetooth settings expose Device name and PASS-KEY as labelled rows with Change buttons. Music retains Title/Artist/Album fields in the same style; this is a styling adaptation, not a claim that the reference car had Bluetooth audio streaming. Instructional empty-state paragraphs are removed.
 
-Settings, device lists and phone books use native drag/fling scrolling with a custom 20px cream thumb and dark rail. Android scrollbars are disabled; dragging the thumb also scrolls the content. Rails reserve space beside the rows and hide when all content fits. The scroll area is clipped between the header and the permanent climate strip. The fixed keypad does not intercept scroll gestures from these lists. Emulator checks cover dialer alignment, settings drag scrolling/clipping, and empty states. Hardware Bluetooth/call tests remain pending. The reusable telephone glyph lives in `assets/icons/telephone-call.svg` and `android/drawable/telephone_call.xml`.
+Settings, device lists and phone books use native drag/fling scrolling with a custom 20px cream thumb and dark rail. Android scrollbars are disabled; dragging the thumb also scrolls the content. Rails reserve space beside the rows and hide when all content fits. The scroll area is clipped between the header and the permanent climate strip. The fixed keypad does not intercept scroll gestures from these lists. Emulator checks cover dialer alignment, settings drag scrolling/clipping, and empty states. Hardware Bluetooth/call tests remain pending. The reusable telephone glyph lives in `android/drawable/telephone_call.xml`.
 
 ### Emulator vehicle preview and shared buttons
 
@@ -179,7 +181,7 @@ adb shell am start -n dev.crown.headunit/.MainActivity --es preview-scenario INC
 adb shell am start -n dev.crown.headunit/.MainActivity --es preview-scenario CARPLAY --es preview-page PROJECTION
 ```
 
-Scenario names: `BLUETOOTH`, `DISCONNECTED`, `INCOMING`, `CALL`, `CARPLAY`, `ANDROID_AUTO`. These intent extras are ignored outside debug emulator builds.
+Scenario names: `BLUETOOTH`, `DISCONNECTED`, `INCOMING`, `CALL`, `WAITING`, `HELD`, `CONFERENCE`, `CARPLAY`, `ANDROID_AUTO`. These intent extras are ignored outside debug emulator builds.
 
 ### Navigation inventory and Back behavior
 
@@ -211,12 +213,12 @@ Band selection, direct tuning, radio region/programme/sensitivity options, Autos
 
 Bluetooth headers use phone-reported cellular signal and battery icons instead of the device name. FYT module 2 callbacks 44 (battery) and 45 (signal) accept integer/string levels 0–5; unavailable values stay unfilled. The emulator supplies battery 4/5 and signal 3/5. Real-phone reporting still needs hardware verification.
 
-## Wireless CarPlay transition details
+## Wireless CarPlay transition history
 
-See [BT → CarPlay flow and reliability gaps](docs/bt-to-carplay.md) for the current
-connection sequence, Wi-Fi switching, automatic-connect behavior, native commands,
-and known recovery limitations. Live wireless sessions have worked; intermittent
-connection and mode-switching failures remain unresolved.
+The October 10 polling flow, with its Wi-Fi switching and the reliability gaps found
+in live use, is preserved in [docs/history/bt-to-carplay.md](../docs/history/bt-to-carplay.md).
+The event-driven coordinator below replaced it. Live wireless sessions have worked;
+CarPlay audio cut-outs and blank Now Playing text remain open.
 
 ### Event-driven projection connection
 

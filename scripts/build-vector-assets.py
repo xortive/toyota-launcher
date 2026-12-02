@@ -3,7 +3,7 @@ from pathlib import Path
 import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / 'assets/icons'
-# ISO symbols: import-iso-icons.py; text: outline-font.swift. Preserve each SVG fill rule.
+# ISO symbols: import-iso-icons.py; step marker: clean-assets.swift. Preserve each SVG fill rule.
 for file in ASSETS.glob('*.svg'):
  svg = ET.fromstring(file.read_text())
  _,_,w,h = svg.attrib['viewBox'].split()

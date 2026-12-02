@@ -39,5 +39,8 @@ class FytFeedback(var unit: TemperatureUnit = TemperatureUnit.CELSIUS, var rever
             }
         }
     }
+    /** Rebuilds both zone temperatures from the latest raw 27/28 callbacks after a unit or side change. */
+    fun zones(state: VehicleState, raw: Map<Int, IntArray>): VehicleState =
+        intArrayOf(27, 28).fold(state.copy(driver = Temperature.Unknown, passenger = Temperature.Unknown)) { next, code -> apply(next, code, raw[code]) }
     companion object { val codes = intArrayOf(10,11,12,13,14,15,16,18,19,20,21,27,28,136,137,138,139,140,141,142,1000,1001) }
 }

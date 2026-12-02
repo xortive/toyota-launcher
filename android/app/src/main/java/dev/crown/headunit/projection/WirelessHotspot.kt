@@ -53,7 +53,7 @@ class WirelessHotspot(private val context:Context,private val handler:Handler,
             "Provision Crown with privileged NETWORK_STACK access and hidden SoftAP/tethering APIs"
         }
         check(context.checkSelfPermission("android.permission.TETHER_PRIVILEGED")==PackageManager.PERMISSION_GRANTED) { "Provision Crown with privileged TETHER_PRIVILEGED access" }
-        check(context.checkSelfPermission("android.permission.CONNECTIVITY_INTERNAL")==PackageManager.PERMISSION_GRANTED) { "Provision Crown with CONNECTIVITY_INTERNAL access for US Wi-Fi country configuration" }
+        check(context.checkSelfPermission("android.permission.CONNECTIVITY_INTERNAL")==PackageManager.PERMISSION_GRANTED) { "Provision Crown with CONNECTIVITY_INTERNAL access for Wi-Fi region configuration" }
         // Android 10 checks WRITE_SETTINGS when no carrier provisioning app is configured.
         check(android.provider.Settings.System.canWrite(context)) { "Provision Crown with WRITE_SETTINGS access for headunit tethering" }
         check(context.checkSelfPermission("android.permission.OVERRIDE_WIFI_CONFIG")==PackageManager.PERMISSION_GRANTED) { "Provision Crown with OVERRIDE_WIFI_CONFIG access for saved hotspot configuration" }
@@ -89,19 +89,14 @@ class WirelessHotspot(private val context:Context,private val handler:Handler,
         }.onFailure { done(false) }
     }
     private fun radio():HotspotPolicy.Radio {
-        val properties=Class.forName("android.os.SystemProperties")
-        val get=properties.getMethod("getInt",String::class.java,Int::class.javaPrimitiveType)
-        invoke(wifi,"setCountryCode","US")
+        val region=ProjectionSettings.wifiRegion(context)
+        invoke(wifi,"setCountryCode",region.code)
         val country=invoke(wifi,"getCountryCode") as? String
-        check(country.equals("US",ignoreCase=true)) { "Headunit did not apply US Wi-Fi country code" }
-        val supported=runCatching { invoke(wifi,"isDualBandSupported")==true }.getOrDefault(false) || wifi.is5GHzBandSupported
-        val five=supported
-        val preferredChannel=get.invoke(null,"syu.wifi.apChannel",-1) as Int
-        val selected=HotspotPolicy.radio(preferredChannel,five)
-        ProjectionDiagnostics.record("radio-selection country=US fiveGhzSupported=$supported configuredBand=${selected.band} configuredChannel=${selected.channel}")
+        check(country.equals(region.code,ignoreCase=true)) { "Headunit did not apply the ${region.name} Wi-Fi region" }
+        val selected=HotspotPolicy.radio(region,ProjectionSettings.factoryChannel())
+        ProjectionDiagnostics.record("radio-selection country=${region.code} configuredBand=${selected.band} configuredChannel=${selected.channel}")
         return selected
     }
-    fun discoveryBand():Int=runCatching { radio().band }.getOrDefault(0)
     private fun configuration():WifiConfiguration {
         val saved=invoke(wifi,"getWifiApConfiguration") as? WifiConfiguration
         val value=if(saved!=null && HotspotPolicy.validCredentials(saved.SSID,saved.preSharedKey)) WifiConfiguration::class.java.getConstructor(WifiConfiguration::class.java).newInstance(saved) else WifiConfiguration().apply {
@@ -158,13 +153,14 @@ class WirelessHotspot(private val context:Context,private val handler:Handler,
                 apEnabled=state==13
                 if(closing && state==11)completeClose(true)
                 else if(owner!=null && state in listOf(11,14) && started && !closing)lost(owner!!)
-                if(apEnabled && !closing)reportReady()
+                // Readiness is delivered once; later AP and tether broadcasts would otherwise resend 225 and restart the start delay.
+                if(apEnabled && !closing && !delivered)reportReady()
             }
             TETHER_ACTION -> {
                 val old=tethered
                 tethered=intent.getStringArrayListExtra("tetherArray").orEmpty()
                 if(!closing && owner!=null && delivered && old.isNotEmpty() && tethered.isEmpty())lost(owner!!)
-                if(!closing && apEnabled)reportReady()
+                if(!closing && apEnabled && !delivered)reportReady()
             }
         }
     }

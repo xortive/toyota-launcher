@@ -31,14 +31,13 @@ class MediaPages(private val activity:Activity,private val surface:CrownSurface,
         } else if(microphone) {
             if(!granted)toast("Android Auto voice input needs microphone access")
             chooseCarPlay(associate,requestMicrophone=false)
-        } else if(granted) chooseCarPlay(associate,requestMicrophone=false) else toast("Location access is required by Android for automatic CarPlay Wi-Fi setup")
+        }
     }
     private val observer:()->Unit={ if(!closed)updates.toList().forEach { it() } }
     private val main=android.os.Handler(android.os.Looper.getMainLooper())
     private var projection:dev.crown.headunit.projection.ProjectionService?=null
     private val nowPlayingObserver:(ProjectionNowPlaying)->Unit={ observer() }
     private var closed=false
-    private var coverPath:String?=null
     private var coverSignature:String?=null
     private var coverWorker:java.util.concurrent.ExecutorService?=null
     private var coverTask:java.util.concurrent.Future<*>?=null
@@ -51,7 +50,7 @@ class MediaPages(private val activity:Activity,private val surface:CrownSurface,
     }
     fun attach() { closed=false; media.observe(observer); if(page in listOf("PHONE_LINK","NOW_PLAYING"))dev.crown.headunit.projection.ProjectionService.observeAvailability(projectionAvailable) }
     fun close() {
-        closed=true; coverGeneration++; coverTask?.cancel(true); coverTask=null; coverWorker?.shutdownNow(); coverWorker=null; coverPath=null; coverSignature=null; media.unobserve(observer); projection?.unobserveStatus(projectionObserver); projection?.unobserveNowPlaying(nowPlayingObserver)
+        closed=true; coverGeneration++; coverTask?.cancel(true); coverTask=null; coverWorker?.shutdownNow(); coverWorker=null; coverSignature=null; media.unobserve(observer); projection?.unobserveStatus(projectionObserver); projection?.unobserveNowPlaying(nowPlayingObserver)
         dev.crown.headunit.projection.ProjectionService.unobserveAvailability(projectionAvailable); main.removeCallbacksAndMessages(null)
     }
     private fun toast(text:String)=Toast.makeText(activity,text,Toast.LENGTH_LONG).show()
@@ -171,7 +170,8 @@ class MediaPages(private val activity:Activity,private val surface:CrownSurface,
             bt.displayLabel=if(s.linked || s.musicConnected) "BT: ${s.name.ifBlank { "Phone" }}" else "BT audio"
             bt.contentDescription=if(s.linked || s.musicConnected) "Bluetooth audio: ${s.name.ifBlank { "Phone" }}" else "Bluetooth audio"
             bt.actionAvailable=!media.policy.calling; cp.actionAvailable=!media.policy.calling
-            bt.selectedState=media.chosenMode()==PhoneMode.BLUETOOTH; cp.selectedState=media.chosenMode()==PhoneMode.CARPLAY
+            val mode=media.chosenMode()
+            bt.selectedState=mode==PhoneMode.BLUETOOTH; cp.selectedState=mode==PhoneMode.CARPLAY
             cp.displayLabel=if(projection) projectionName else "Phone projection"
             disconnect.actionAvailable=s.canDisconnectPhone(projection,media.policy.calling)
         }
@@ -195,12 +195,6 @@ class MediaPages(private val activity:Activity,private val surface:CrownSurface,
         if(androidPhone && requestGps && hasGps && activity.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)!=android.content.pm.PackageManager.PERMISSION_GRANTED) {
             pendingCarPlayAssociation=associate
             activity.requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION,android.Manifest.permission.ACCESS_COARSE_LOCATION),44)
-            return
-        }
-        if(!usb && activity.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)!=android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            pendingCarPlayAssociation=associate
-            activity.requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION,android.Manifest.permission.ACCESS_COARSE_LOCATION),41)
-            
             return
         }
         if(!dev.crown.headunit.projection.ProjectionService.stockDisabled(activity)) { toast("Phone projection needs the existing headunit setup first"); return }
@@ -306,7 +300,7 @@ class MediaPages(private val activity:Activity,private val surface:CrownSurface,
         }
         if(signature==coverSignature)return
         coverGeneration++; coverTask?.cancel(true); coverTask=null
-        coverSignature=signature; coverPath=path; view.visibility=View.GONE; view.setImageDrawable(null)
+        coverSignature=signature; view.visibility=View.GONE; view.setImageDrawable(null)
         path?.takeIf { it.isNotBlank() }?.let { loadArtwork(it,view,signature,coverGeneration) }
     }
     private fun mediaTime(milliseconds:Int):String {

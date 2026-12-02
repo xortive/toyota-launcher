@@ -53,7 +53,7 @@ class ClimateOsdService : Service() {
                 window.updateViewLayout(view,params)
             }
         })
-        source=FytVehicleSource(this,FytFeedback(),{ next ->
+        source=FytVehicleSource(this,{ next ->
             latest=next
             view.update(next,source.writable,source.airflowWritable)
             val changed=detector.changed(next)

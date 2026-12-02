@@ -33,7 +33,7 @@ class ProjectionService:Service() {
     private lateinit var receiverLife:ReceiverLiveness
     private var receiverWaitingAttempt:Long?=null
     private var receiverIssue:String?=null
-    private var screenVisible=true
+    @Volatile private var screenVisible=true
     private var ignitionOn=true
     private var resumeAfterWake=false
     private var wirelessRequestPhone:String?=null
@@ -59,6 +59,7 @@ class ProjectionService:Service() {
     private var observedFocusPlan:ProjectionFocusPlan?=null
     @Volatile private var configured=false
     private var configuredDriverSide:Int?=null
+    private var configuredFrameRate:Int?=null
     private var homeLaunchScheduled=false
     private lateinit var wireless:WirelessHotspot
     private lateinit var androidAuto:AndroidAutoUsbReceiver
@@ -67,7 +68,6 @@ class ProjectionService:Service() {
     private var handoverDeadline:java.util.concurrent.ScheduledFuture<*>?=null
     private var autoWifiConfig:android.net.wifi.WifiConfiguration?=null
     private var autoNetwork:AutoWifiNetwork?=null
-    private val autoVoice=ProjectionAudioSignals()
     private var bluetoothIdentity:Pair<String,String>?=null
     private var sentIdentity:Pair<String,String>?=null
     private var observedBootstrapPhone:String?=null
@@ -83,13 +83,16 @@ class ProjectionService:Service() {
     val phoneName get()=if(androidAutoActive) "Android Auto" else "CarPlay"
     val nativeState get()=if(snapshot.connected)4 else if(snapshot.phase==ProjectionPhase.NEGOTIATING)2 else 0
     val status get()=snapshot.message
-    private val observers=mutableSetOf<(String,Int)->Unit>()
     private val statusObservers=mutableSetOf<(ProjectionState)->Unit>()
     @Volatile var nowPlaying=ProjectionNowPlaying.EMPTY; private set
     private val metadataObservers=mutableSetOf<(ProjectionNowPlaying)->Unit>()
     private var destroying=false
     private var finishing=false
-    private val repositoryObserver:()->Unit={ readInputs() }
+    private val repositoryObserver:()->Unit={ readInputs(fromRepository=true) }
+    /** Main thread. Refreshed on USB broadcasts and explicit reads; media notifications reuse it. */
+    private var usbDevices:Collection<android.hardware.usb.UsbDevice>?=null
+    /** Main thread. Inputs last handed to the worker from a media notification. */
+    private var dispatchedInputs:Any?=null
     private val illuminationObserver:()->Unit={
         val settings=HeadunitRepository.get(this)
         val value=settings.display[4]?.takeIf { it in 0..1 }
@@ -127,7 +130,10 @@ class ProjectionService:Service() {
             readInputs()
         }
     }
-    private fun dispatch(task:()->Unit) { if(!worker.isShutdown)worker.execute { if(alive)task() } }
+    /** Worker tasks run inside a future nobody reads, so failures are logged here instead of disappearing. */
+    private fun dispatch(task:()->Unit) {
+        if(!worker.isShutdown)worker.execute { if(alive)runCatching(task).onFailure { event("Projection worker task failed (${it.javaClass.simpleName})") } }
+    }
     private fun enqueue(event:ProjectionEvent) { dispatch { coordinator.accept(event) } }
     // Diagnostic text never substitutes for connection progress. safeEvent removes free-form text after ": ".
     private fun event(message:String) { ProjectionDiagnostics.record(ProjectionDiagnostics.safeEvent(message)) }
@@ -143,12 +149,9 @@ class ProjectionService:Service() {
             if(!value.connected)releaseFocus() else syncAudioFocus(audio.snapshot)
             if(value.phoneMessage!=null && value.phoneMessage!=previous.phoneMessage)
                 android.widget.Toast.makeText(this,value.phoneMessage,android.widget.Toast.LENGTH_LONG).show()
-            observers.toList().forEach { it(value.message,if(value.connected)4 else nativeState) }
             statusObservers.toList().forEach { it(value) }
         } }
     }
-    fun observe(observer:(String,Int)->Unit) { observers.add(observer); observer(status,nativeState) }
-    fun unobserve(observer:(String,Int)->Unit) { observers.remove(observer) }
     fun observeStatus(observer:(ProjectionState)->Unit) { statusObservers.add(observer); observer(snapshot) }
     fun unobserveStatus(observer:(ProjectionState)->Unit) { statusObservers.remove(observer) }
     fun observeNowPlaying(observer:(ProjectionNowPlaying)->Unit) { metadataObservers.add(observer); observer(nowPlaying) }
@@ -200,11 +203,15 @@ class ProjectionService:Service() {
             enqueue(ProjectionEvent.Failed(generation,"USB permission was denied",false))
         else dispatch { if(snapshot.transport==ProjectionTransport.AUTO_USB && current(snapshot.attempt) && (generation<0 || generation==snapshot.attempt))androidAuto.inputChanged(snapshot.attempt,true,MediaRepository.get(this).projectionSelected()) }
     }
-    private fun readInputs() {
-        if(Looper.myLooper()!=Looper.getMainLooper()) { main.post { if(alive)readInputs() }; return }
+    /**
+     * Media notifications come with most Bluetooth and radio state changes, so they reuse the cached USB list and stop
+     * here when nothing projection uses has changed. Every other caller refreshes and dispatches.
+     */
+    private fun readInputs(fromRepository:Boolean=false) {
+        if(Looper.myLooper()!=Looper.getMainLooper()) { main.post { if(alive)readInputs(fromRepository) }; return }
         if(initializing)return
         val repository=MediaRepository.get(this)
-        val devices=getSystemService(UsbManager::class.java).deviceList.values
+        val devices=usbDevices.takeIf { fromRepository } ?: getSystemService(UsbManager::class.java).deviceList.values.toList().also { usbDevices=it }
         val physicalWired=when {
             devices.any(ProjectionUsb::applePhone) -> ProjectionTransport.CARPLAY_USB
             devices.any(AndroidAutoUsbReceiver::candidate) -> ProjectionTransport.AUTO_USB
@@ -221,6 +228,9 @@ class ProjectionService:Service() {
         val identity=bt.localAddress?.takeIf { bt.localName.isNotBlank() }?.let { bt.localName to it }
         val mayPlay=repository.projectionSelected()
         audio.sourceChanged()
+        val key=listOf(inputs,identity,mayPlay,bt.address)
+        if(fromRepository && key==dispatchedInputs)return
+        dispatchedInputs=key
         dispatch {
             val bootstrapChanged=bluetoothIdentity!=identity || observedBootstrapPhone!=bt.address || observedBootstrapLink!=bt.linked
             bluetoothIdentity=identity
@@ -255,8 +265,16 @@ class ProjectionService:Service() {
         }
     }
     fun detach(surface:Surface) { if(output===surface)attach(null) }
-    fun touch(x:Int,y:Int,down:Boolean) {
-        dispatch { val receiver=client; if(configured && !snapshot.transport.auto && receiver!=null)nativeTask(snapshot.attempt) { receiver.command(202,x.coerceIn(0,1279),y.coerceIn(0,631),if(down)1 else 0) } }
+    fun touch(x:Int,y:Int,phase:TouchPhase) { if(alive)touchLane.offer(ProjectionTouch(x.coerceIn(0,1279),y.coerceIn(0,631),phase)) }
+    /**
+     * Touch thread. Reads only volatile session state, so touches skip the coordinator and receiver command queues.
+     * A failed touch is logged; receiver loss is detected by Binder death and session supervision.
+     */
+    private val touchLane=ProjectionTouchLane { touch ->
+        val receiver=client
+        if(configured && receiver!=null && !snapshot.transport.auto && current(snapshot.attempt))
+            runCatching { receiver.command(202,touch.x,touch.y,if(touch.phase==TouchPhase.RELEASE)0 else 1) }
+                .onFailure { event("CarPlay touch failed (${receiverRootCause(it).javaClass.simpleName})") }
     }
     fun androidAutoTouch(motion:MotionEvent) {
         if(!alive)return
@@ -331,7 +349,7 @@ class ProjectionService:Service() {
         },{ generation,milestone -> enqueue(ProjectionEvent.Progress(generation,milestone)) },
             { generation,message -> enqueue(ProjectionEvent.Failed(generation,message)) },{ generation,kind,active -> main.post {
                 if(!alive || generation!=snapshot.attempt || kind!="reset" && !current(generation))return@post
-                if(kind=="reset") { autoVoice.update(kind,false); releaseFocus() }
+                if(kind=="reset")releaseFocus()
                 else when(kind) {
                     "media" -> audio.media(active)
                     "voice1", "navigation" -> audio.navigation(active,"auto-guidance")
@@ -351,7 +369,7 @@ class ProjectionService:Service() {
                 else if(negotiating)enqueue(ProjectionEvent.Failed(generation,message)) else event("Android Auto discovery unavailable") },{ generation,socket,network ->
                 if(autoHandover.handles(generation))autoHandover.connection(generation,AutoHandoverConnection(socket,network))
                 else if(current(generation) && snapshot.transport==ProjectionTransport.AUTO_WIFI) {
-                    runCatching { androidAuto.surface(output); androidAuto.startWireless(generation,socket,network,MediaRepository.get(this).projectionSelected()) }
+                    runCatching { androidAuto.surface(if(screenVisible)output else null); androidAuto.startWireless(generation,socket,network,MediaRepository.get(this).projectionSelected()) }
                         .onFailure { socket.close(); enqueue(ProjectionEvent.Failed(generation,"Android Auto session setup failed")) }
                 } else socket.close()
             })
@@ -368,10 +386,10 @@ class ProjectionService:Service() {
             {device,connection ->
                 val repository=MediaRepository.get(this)
                 if(!repository.continueProjectionForPhone(device.address))false else {
-                    clearMetadata();main.post {autoVoice.update("reset",false);releaseFocus()}
+                    clearMetadata();main.post { releaseFocus() }
                     coordinator.accept(ProjectionEvent.AutoHandover(snapshot.attempt))
                     snapshot.phase==ProjectionPhase.NEGOTIATING && runCatching {
-                        androidAuto.surface(output)
+                        androidAuto.surface(if(screenVisible)output else null)
                         androidAuto.startWireless(snapshot.attempt,connection.socket,connection.network,repository.projectionSelected())
                     }.isSuccess
                 }
@@ -475,7 +493,7 @@ class ProjectionService:Service() {
             }
             ReceiverLivenessEffect.Lost -> {
                 nativeCalling=false; unselectedSessionPending=false
-                client?.close(); client=null; configured=false; configuredDriverSide=null; listener=null; sentIdentity=null
+                client?.close(); client=null; configured=false; configuredDriverSide=null; configuredFrameRate=null; listener=null; sentIdentity=null
                 video?.close(); video=null; bluetoothTransport.close(); bluetoothTransport.cut(false)
                 if(!snapshot.transport.auto)clearMetadata()
                 if(!snapshot.transport.auto)firmware.reset()
@@ -490,6 +508,7 @@ class ProjectionService:Service() {
         if(!stockDisabled(this)) { receiverLife.accept(ReceiverLivenessEvent.Failed(epoch,"Disable the stock Car Link frontend during setup")); return }
         val identity=bluetoothIdentity; val lighting=illumination
         val driverSide=HeadunitRepository.get(this).driverSide
+        val frameRate=ProjectionSettings.frameRate(this)
         nativeIo.execute {
             if(!alive || destroying || !receiverLife.current(epoch))return@execute
             val found=NativeReceiverSupervision(NativeProjectionClient::find,NativeProjectionStartup::request,
@@ -506,6 +525,7 @@ class ProjectionService:Service() {
             if(!alive || destroying || !receiverLife.current(epoch)) { value.close(); return@execute }
             val notices=mutableListOf<NativeProjectionNotification>()
             var preparedDriverSide:Int?=null
+            var preparedFrameRate:Int?=null
             var existingState=0
             var stage="Binder death registration"
             runCatching {
@@ -523,11 +543,8 @@ class ProjectionService:Service() {
                 if(state==0) {
                     if(driverSide==null) { value.close(); dispatch { receiverLife.accept(ReceiverLivenessEvent.Missing(epoch)) }; return@execute }
                     stage="receiver configuration"
-                    val branding=runCatching { NativeProjectionBranding.prepare(this) }.onFailure {
-                        event("CarPlay Home branding unavailable (${it.javaClass.simpleName})")
-                    }.getOrNull()
-                    value.configure(ProjectionViewport(),driverSide,branding,::event)
-                    preparedDriverSide=driverSide
+                    configureIdle(value,driverSide,frameRate)
+                    preparedDriverSide=driverSide; preparedFrameRate=frameRate
                 }
                 stage="Bluetooth identity (226)"; identity?.let { check(value.bluetoothIdentity(it.first,it.second)>=0) }
                 stage="illumination (223)"; lighting?.let { check(value.command(223,it)>=0) }
@@ -535,7 +552,7 @@ class ProjectionService:Service() {
                 callbacks
             }.fold({ callbacks -> dispatch {
                 if(!receiverLife.current(epoch) || destroying) { value.close(); return@dispatch }
-                client=value; listener=callbacks; configured=true; configuredDriverSide=preparedDriverSide; sentIdentity=identity
+                client=value; listener=callbacks; configured=true; configuredDriverSide=preparedDriverSide; configuredFrameRate=preparedFrameRate; sentIdentity=identity
                 if(video==null)video=ProjectionVideoReceiver(if(screenVisible)output else null,ProjectionViewport(),::event,
                     failed={ attempt,message -> dispatch { if(client===value && current(attempt) && !snapshot.transport.auto)coordinator.accept(ProjectionEvent.Failed(attempt,message)) } },
                     attempt={ snapshot.attempt.takeIf { current(it) && !snapshot.transport.auto } }).also { it.start() }
@@ -556,6 +573,13 @@ class ProjectionService:Service() {
             })
         }
     }
+    /** Native lane. Full idle receiver setup (201/220/218/213/214/219/223); branding is best-effort like the factory client. */
+    private fun configureIdle(receiver:NativeProjectionClient,driverSide:Int,frameRate:Int) {
+        val branding=runCatching { NativeProjectionBranding.prepare(this) }.onFailure {
+            event("CarPlay Home branding unavailable (${it.javaClass.simpleName})")
+        }.getOrNull()
+        receiver.configure(ProjectionViewport(fps=frameRate),driverSide,branding,::event)
+    }
     private fun bindReceiver(generation:Long) {
         if(!current(generation))return
         receiverWaitingAttempt=generation
@@ -567,15 +591,28 @@ class ProjectionService:Service() {
         val receiver=client ?: return
         val driverSide=HeadunitRepository.get(this).driverSide
         val previousSide=configuredDriverSide
+        val frameRate=ProjectionSettings.frameRate(this); val previousFrameRate=configuredFrameRate
+        val identity=bluetoothIdentity; val lighting=illumination; val shown=output!=null && screenVisible
         nativeIo.execute {
             if(!current(generation) || client!==receiver)return@execute
             runCatching {
                 val state=receiver.state()
-                if(state==0 && driverSide!=null && driverSide!=previousSide)check(receiver.command(214,driverSide)>=0)
-                state
-            }.fold({ state -> dispatch {
+                // A changed frame rate needs the full idle configuration sequence; 218 is rejected by an initialized receiver.
+                val reconfigure=state==0 && frameRate!=previousFrameRate && driverSide!=null
+                if(reconfigure) {
+                    configureIdle(receiver,driverSide,frameRate)
+                    identity?.let { check(receiver.bluetoothIdentity(it.first,it.second)>=0) }
+                    lighting?.let { check(receiver.command(223,it)>=0) }
+                    check(receiver.command(210,if(shown)3 else 2)>=0)
+                    event("attempt=$generation receiver reconfigured frameRate=$frameRate")
+                } else if(state==0 && driverSide!=null && driverSide!=previousSide)check(receiver.command(214,driverSide)>=0)
+                state to reconfigure
+            }.fold({ (state,reconfigured) -> dispatch {
                 if(!current(generation) || client!==receiver)return@dispatch
                 if(state==0 && driverSide!=null)configuredDriverSide=driverSide
+                if(reconfigured) { configuredFrameRate=frameRate; sentIdentity=identity }
+                // Teardown detaches the video surface; a new attempt on the same projection page needs it back.
+                video?.setSurface(if(screenVisible)output else null)
                 var transport:ProjectionTransport?=null
                 if(state in 1..4) {
                     val saved=getSharedPreferences("native-session",MODE_PRIVATE).getString("transport",null)
@@ -711,7 +748,7 @@ class ProjectionService:Service() {
                     }
                 }
             }
-            is ProjectionEffect.DiscoverAuto -> autoWireless.start(value.attempt,MediaRepository.get(this).bluetooth.address,wireless.discoveryBand())
+            is ProjectionEffect.DiscoverAuto -> autoWireless.start(value.attempt,MediaRepository.get(this).bluetooth.address,HotspotPolicy.BAND_5GHZ)
             is ProjectionEffect.PrepareUsb -> androidAuto.inputChanged(value.attempt,true,MediaRepository.get(this).projectionSelected())
             is ProjectionEffect.OpenHotspot -> wireless.ensure(value.attempt)
             is ProjectionEffect.ConfigureWifi -> {
@@ -834,15 +871,6 @@ class ProjectionService:Service() {
             },main).build()
         return request
     }
-    private fun media() {
-        audio.media(true)
-    }
-    private fun voice(active:Boolean) {
-        audio.voice(active)
-    }
-    private fun navigation(active:Boolean) {
-        audio.navigation(active)
-    }
     private fun syncAudioFocus(value:ProjectionAudioSnapshot) {
         val plan=ProjectionFocusPlan.from(value,snapshot.connected,snapshot.transport.auto,mediaFocus!=null)
         if(plan!=observedFocusPlan) {
@@ -881,7 +909,8 @@ class ProjectionService:Service() {
         }
         val action=ProjectionHardwareKeys.action(key,repository.policy.calling,audio.snapshot.voiceFocus,output!=null) ?: return
         val receiver=client ?: return
-        fun send() { if(snapshot.connected && client===receiver)nativeTask(snapshot.attempt) { action.commands.forEach { check(receiver.command(it.code,*it.values.toIntArray())>=0) } } }
+        // A rejected key is logged; it does not end the session.
+        fun send() { if(snapshot.connected && client===receiver)receiverTask(receiver,{ action.commands.forEach { check(receiver.command(it.code,*it.values.toIntArray())>=0) } }) }
         if(action.showProjection) {
             main.post { startActivity(Intent(this,MainActivity::class.java).putExtra("openProjection",true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)) }
             val generation=snapshot.attempt
@@ -921,7 +950,7 @@ class ProjectionService:Service() {
         retiring=this; instance=null; availability.toList().forEach { it(null) }
         MediaRepository.get(this).unobserve(repositoryObserver); HeadunitRepository.get(this).unobserve(illuminationObserver)
         runCatching { unregisterReceiver(usb) }
-        observers.clear(); statusObservers.clear(); main.removeCallbacksAndMessages(null)
+        statusObservers.clear(); main.removeCallbacksAndMessages(null)
         metadataObservers.clear(); controls.close()
         dispatch {
             destroying=true
@@ -933,7 +962,7 @@ class ProjectionService:Service() {
     private fun finishShutdown() {
         if(finishing)return
         finishing=true
-        autoHandover.cancel();autoWireless.close(); androidAuto.close(); video?.close(); client?.close(); bluetoothTransport.shutdown()
+        touchLane.close(); autoHandover.cancel();autoWireless.close(); androidAuto.close(); video?.close(); client?.close(); bluetoothTransport.shutdown()
         main.post { releaseFocus(); audio.close() }
         // Keep restoration broadcasts/one-shot work alive until the in-flight STA switch settles.
         worker.schedule({
