@@ -72,7 +72,10 @@ class ClimateOsdService : Service() {
         phoneView=PhoneOsdView(this) { phone?.act(it) }
         configurePhone()
     }
+    /** Latest start request; a delayed stop names it so a newer startForegroundService() keeps the service alive. */
+    private var lastStartId=0
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int {
+        lastStartId=startId
         if(gate.ready) configureStockPopup()
         configurePhone()
         return START_STICKY
@@ -84,7 +87,9 @@ class ClimateOsdService : Service() {
         } else {
             hidePopup()
             vehicle.setStockClimatePopupEnabled(getSharedPreferences("climate-osd",MODE_PRIVATE).getBoolean("original-stock-popup",true))
-            if(!phoneEnabled(this) || !Settings.canDrawOverlays(this)) main.postDelayed({ stopSelf() },500)
+            // Stopping while a newer start is still pending would crash the app: that start requires startForeground().
+            val startId=lastStartId
+            if(!phoneEnabled(this) || !Settings.canDrawOverlays(this)) main.postDelayed({ stopSelfResult(startId) },500)
         }
     }
     /** Remembers the stock popup setting first reported, before Crown turns it off. */
